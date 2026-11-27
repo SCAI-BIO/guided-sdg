@@ -1,6 +1,7 @@
 from pathlib import Path
 import subprocess as sp
 from textwrap import dedent
+from typing import Any
 
 import pandas as pd
 import yaml
@@ -19,10 +20,7 @@ class Real4RegDatasynth(GeneratorStrategy):
 
 
     def run(
-        self,
-        n_samples: int,
-        prep_path: Path,
-        synth_path: Path,
+        self, n_samples: int, prep_path: Path, synth_path: Path, parameters: dict[str, Any],
     ) -> tuple[Path, pd.DataFrame]:
         self._run_generator(
             n_samples=n_samples,

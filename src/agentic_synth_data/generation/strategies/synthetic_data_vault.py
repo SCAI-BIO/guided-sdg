@@ -1,5 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 import pandas as pd
 from sdv.metadata import Metadata
@@ -50,7 +51,7 @@ class SyntheticDataVaultStrategy(GeneratorStrategy):
 
 
     def run(
-        self, n_samples: int, prep_path: Path, synth_path: Path, parameters: str,
+        self, n_samples: int, prep_path: Path, synth_path: Path, parameters: dict[str, Any],
     ) -> tuple[Path, pd.DataFrame]:
         df = pd.read_csv(prep_path)
         metadata_path = prep_path.parent / f"{prep_path.stem}_metadata.json"
