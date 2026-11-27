@@ -1,17 +1,15 @@
 import copy
 from contextlib import redirect_stdout
 from pathlib import Path
-import os
-from typing import cast
+from typing import Any
 
 import pandas as pd
 import streamlit as st
 from langchain.agents import create_agent
-from langchain.chat_models import BaseChatModel#, init_chat_model
+from langchain.chat_models import BaseChatModel
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
-from sklearn.model_selection import train_test_split
 
 from agentic_synth_data.evaluation.assessment import display_agent_evaluation_ui, \
     evaluation, evaluation_ui, evaluation_review_ui, evaluation_review
@@ -55,18 +53,18 @@ class DataGen:
     # ============================================================================
 
     def __init__(
-            self,
-            data_path,
-            model_id: str | None = None,
-            provider: str | None = None,
-            api_key: str | None = None,
-            base_url: str | None = None,
+        self,
+        data_path,
+        model_id: str | None = None,
+        provider: str | None = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
     ):
         # Workflow identification and revision state
         self.data_path: str = data_path
-        self.version_id = 1
-        self.parent_version = None
-        self.pending_revision_plan: dict | None = None
+        self.version_id: int = 1
+        self.parent_version: int | None = None
+        self.pending_revision_plan: dict[str, Any] | None = None
 
         # Workflow decisions and metadata
         self.request: SynthesisRequest | None = None
@@ -80,8 +78,8 @@ class DataGen:
         self.selected: pd.DataFrame # Handled dtypes with specified covariates
         self.train: pd.DataFrame # Initial train split of selected
         self.test: pd.DataFrame # Initial test split of selected
-        self.prep_train: pd.DataFrame # Preprocessed train split (for generator input)
-        self.synthetic: pd.DataFrame # Synthetic data
+        self.prep_train: pd.DataFrame | None = None # Preprocessed train split (for generator input)
+        self.synthetic: pd.DataFrame | None = None # Synthetic data
 
         # Generated file paths
         self.metadata_path: Path | None = None
@@ -141,8 +139,7 @@ class DataGen:
 
 
     def apply_preferences_ui(self):
-        """Step 2: Setup preferences (UI)
-        """
+        """Step 2: Setup preferences (UI)"""
         request = select_preferences_ui()
 
         if request is None:
@@ -297,8 +294,8 @@ class DataGen:
         st.write(
             "Select the features that should be retained for synthetic data generation. "
             "Unselected features will be excluded."
-        )
-
+        )   
+        
         cols = dtype_handled_df.columns.tolist()
 
         selected_cols = st.multiselect(
@@ -344,6 +341,8 @@ class DataGen:
             v. Select/verify chosen generator
         """
         step(name="Select data generator")
+        assert self.request is not None
+
         print()
         profile = generator_profile(self.train.copy())
         self.report.prep.profile = profile
@@ -362,6 +361,8 @@ class DataGen:
         """Step 2: Preprocess
             v. Select/verify chosen generator
         """
+        assert self.request is not None
+
         profile = generator_profile_ui(self.train.copy())
         self.report.prep.profile = profile
 
@@ -384,9 +385,10 @@ class DataGen:
         """Step 2: Preprocess
             vi. Handle missing values (if needed for the generator)
         """
-        self.report.prep.train_missing_before = self.train.isna().sum().sum()
-        self.report.prep.test_missing = self.test.isna().sum().sum()
+        self.report.prep.train_missing_before = int(self.train.isna().sum().sum())
+        self.report.prep.test_missing = int(self.test.isna().sum().sum())
 
+        assert self.request is not None
         mechanism = self.request.generator.name
 
         if mechanism in ["PATEGAN", "CTGAN",]: # NOTE: For when missing handing is needed.
@@ -423,8 +425,9 @@ class DataGen:
 
         self.request.missing_values.mode = None
 
+        assert self.prep_train is not None
         self.report.input.prep_train_shape = self.prep_train.shape
-        self.report.prep.train_missing_after = self.prep_train.isna().sum().sum()
+        self.report.prep.train_missing_after = int(self.prep_train.isna().sum().sum())
 
         return self.prep_train, self.request
 
@@ -433,9 +436,10 @@ class DataGen:
         """Step 2: Preprocess
             vi. Handle missing values (if needed for the generator) (UI)
         """
-        self.report.prep.train_missing_before = self.train.isna().sum().sum()
-        self.report.prep.test_missing = self.test.isna().sum().sum()
+        self.report.prep.train_missing_before = int(self.train.isna().sum().sum())
+        self.report.prep.test_missing = int(self.test.isna().sum().sum())
 
+        assert self.request is not None
         mechanism = self.request.generator.name
 
         if mechanism in ["PATEGAN", "CTGAN",]: # NOTE: For when missing handing is needed.
@@ -468,8 +472,9 @@ class DataGen:
 
             self.request.missing_values.mode = None
 
+        assert self.prep_train is not None
         self.report.input.prep_train_shape = self.prep_train.shape
-        self.report.prep.train_missing_after = self.prep_train.isna().sum().sum()
+        self.report.prep.train_missing_after = int(self.prep_train.isna().sum().sum())
 
         return self.prep_train, self.request
 
@@ -483,6 +488,8 @@ class DataGen:
         """ Step 3: Setup tool data
             i. Save the prepared data
         """
+        assert self.prep_train is not None
+
         input_path = Path(self.data_path)
 
         # The prepared data for generator tool input
@@ -523,7 +530,15 @@ class DataGen:
         """Step 3: Setup tool data
             ii. Create metadata for tool use
         """
-        strategy = get_generator_strategy(self.request.generator.name)
+        assert self.request is not None
+        assert self.prepared_path is not None
+
+        generator = self.request.generator.name
+
+        if generator is None:
+            raise ValueError("No data generator has been selected.")
+
+        strategy = get_generator_strategy(generator_name=generator)
 
         self.metadata_path = strategy.prepare_metadata(
             prep_path=self.prepared_path,
@@ -538,18 +553,33 @@ class DataGen:
     def run_synthesis(self):
         """Step 4: Synthesize data"""
         step(name="Synthesize synthetic data")
-        strategy = get_generator_strategy(self.request.generator.name)
+
+        assert self.request is not None
+        assert self.prepared_path is not None
+
+        generator = self.request.generator.name
+        parameters = self.request.generator.parameters
+
+        if generator is None:
+            raise ValueError("No data generator has been selected.")
+
+        if parameters is None:
+            raise ValueError("Generator parameters have not been configured.")
+
+        strategy = get_generator_strategy(generator)
 
         # Set sample size
         if self.request.sample_size.mode == "fixed_value":
             sample_size = self.request.sample_size.fixed_value
+            assert sample_size is not None
+
         else:
             sample_size = len(self.source)
 
         self.synthetic_path, self.synthetic = strategy._run(
             n_samples=sample_size,
             prep_path=self.prepared_path,
-            parameters=self.request.generator.parameters,
+            parameters=parameters,
             version_id=self.version_id,
         )
 
@@ -562,18 +592,32 @@ class DataGen:
 
     def run_synthesis_ui(self):
         """Step 4: Synthesize data (UI)"""
+        assert self.request is not None
+        assert self.prepared_path is not None
+
+        generator = self.request.generator.name
+        parameters = self.request.generator.parameters
+
+        if generator is None:
+            raise ValueError("No data generator has been selected.")
+
+        if parameters is None:
+            raise ValueError("Generator parameters have not been configured.")
+
         if st.session_state.get(f"generation_complete_{self.version_id}", False):
             self.synthetic_path = st.session_state.synthetic_path
             self.synthetic = st.session_state.synthetic
 
         else:
-            generator = self.request.generator.name
+
             OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
             strategy = get_generator_strategy(generator_name=generator)
 
             # Set sample size
             if self.request.sample_size.mode == "fixed_value":
                 sample_size = self.request.sample_size.fixed_value
+                assert sample_size is not None
+
             else:
                 sample_size = len(self.source)
 
@@ -584,7 +628,7 @@ class DataGen:
                     self.synthetic_path, self.synthetic = strategy._run(
                         n_samples=sample_size,
                         prep_path=self.prepared_path,
-                        parameters=self.request.generator.parameters,
+                        parameters=parameters,
                         version_id=self.version_id,
                     )
 
@@ -603,11 +647,14 @@ class DataGen:
             self.report.gen.synth_shape = self.synthetic.shape
             self.report.gen.params = self.request.generator.parameters
 
+        assert self.synthetic is not None
         df_formatter_st(self.synthetic.copy().head())
+
         st.caption(
             "**Note:** Only the first five rows of the synthetic dataset are displayed on this "
             "page."
         )
+
         return self.request, self.synthetic_path, self.synthetic
 
 
@@ -622,6 +669,8 @@ class DataGen:
             iii. Evaluate results
             iv. Write report
         """
+        assert self.request is not None
+        assert self.synthetic is not None
         step(name="Evaluate synthetic data")
 
         # i. Syndat metric calculation
@@ -684,6 +733,8 @@ class DataGen:
             iii. Evaluate results
             iv. Write report
         """
+        assert self.request is not None
+        assert self.synthetic is not None
         # i. Syndat metric calculation
         real_syndat, synth_syndat = prepare_for_syndat(
             real=self.train.copy(),
@@ -789,6 +840,9 @@ class DataGen:
         """Revise: Check in with user and possibly change the plan"""
         step(name="Evaluate workflow")
 
+        assert self.request is not None
+        assert self.agent_decision is not None
+
         choice = evaluation_review(
             agent_decision=self.agent_decision, agent=self.agent, config=self.config,
         )
@@ -830,6 +884,9 @@ class DataGen:
         # Review interface
         review_container = st.empty()
         revision_container = st.empty()
+
+        assert self.request is not None
+        assert self.agent_decision is not None
 
         if st.session_state.revision_pending_from == self.version_id:
             review_container.empty()
@@ -907,6 +964,7 @@ class DataGen:
         revised.checkpointer = self.checkpointer
         revised.config = copy.deepcopy(self.config)
 
+        assert self.request is not None
         revised.request = self.request.model_copy(deep=True)
 
         revised.source = self.source.copy()
@@ -983,6 +1041,7 @@ class DataGen:
         """
         self.prep_train = None
         self.prepared_path = None
+        self.synthetic_path = None
         self.metadata_path = None
         self.synthetic = None
         self.agent_decision = None
@@ -1006,14 +1065,16 @@ class DataGen:
             "parameter_missing_selection",
             "all",
         }:
-            self.report.prep.train_missing_after = {}
+            self.report.prep.train_missing_after = None
 
         self.report.review = ReviewReport()
 
 
-    def _apply_revision_plan(self, update_plan:dict) -> None:
+    def _apply_revision_plan(self, update_plan: dict) -> None:
         """Uses the update_plan to update the synthesis request according to the specified revision
         information."""
+        assert self.request is not None
+
         if "update_mech" in update_plan:
             option = update_plan["update_mech"]
             self.request.generator.name = option.generator_name
@@ -1066,6 +1127,7 @@ class DataGen:
         self.run_synthesis()
         self.evaluate()
         final_gen = self.post_evaluation_check()
+        assert final_gen.synthetic is not None
         return final_gen.synthetic
 
 
@@ -1107,6 +1169,7 @@ class DataGen:
         self.run_synthesis_ui()
         self.evaluate_ui()
 
+        assert self.synthetic is not None
         return self.synthetic
 
 

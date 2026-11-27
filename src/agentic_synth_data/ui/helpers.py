@@ -11,7 +11,7 @@ class CapturedOutput:
         self.buffer = ""
 
 
-    def write(self, text: str | bytes) -> None:
+    def write(self, text: str | bytes) -> int:
         """Append text to the captured output buffer."""
         if isinstance(text, bytes):
             text = text.decode(errors="replace")
@@ -19,6 +19,7 @@ class CapturedOutput:
             text = str(text)
 
         self.buffer += text
+        return len(text)
 
     def flush(self) -> None:
         pass
@@ -31,12 +32,14 @@ class StreamlitOutput(CapturedOutput):
         self.placeholder = st.empty() if live else None
 
 
-    def write(self, text: str | bytes) -> None:
+    def write(self, text: str | bytes) -> int:
         """Capture text and optionally display the output."""
         super().write(text)
 
         if self.placeholder is not None:
             self.placeholder.code(self.buffer)
+
+        return len(text)
 
 
 def clear_output_ui(): # NOTE: Temporary fn
