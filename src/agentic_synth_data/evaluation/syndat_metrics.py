@@ -1,5 +1,6 @@
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+import warnings
 
 from IPython.display import Image, display
 import numpy as np
@@ -359,42 +360,147 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 # Plot data preparation
 # ============================================================================
 
-def encode_for_correlation(
-    real: pd.DataFrame, synth: pd.DataFrame, max_categories: int = 10,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Encode categorical features for correlation analysis while limiting feature expansion.
+
+def warn_correlation_encoding(
+    integer_encoded: list[str], one_hot_cols: list[str], missing_categories: dict,
+) -> None:
+    """Warn about categorical encoding limitations in correlation plots. Warnings are issued when:
+    1. Categorical features are encoded as integers due to insufficient space (maximum feature count would be exceeded by the addition of all categories as features).
+    2. Categories present in only one dataset are excluded from the correlation heatmaps when their features are one-hot encoded.
 
     Args:
-        real (pd.DataFrame): The original (data_path) dataframe or the original dataframe with 
-            missing value markers replaced with nan (norm_na_df).
-        synth (pd.DataFrame): The synthetically generated dataframe.
-        max_categories (int, optional): _description_. Defaults to 10.
+        integer_encoded (list[str]): _description_
+        one_hot_cols (list[str]): _description_
+        missing_categories (dict): _description_
+    """
+    # Warn about categorical features that could not be one-hot encoded
+    if integer_encoded:
+        warnings.warn(
+            "The following categorical features were integer encoded instead of one-hot "
+            f"encoded: {', '.join(integer_encoded)}",
+            UserWarning,
+            stacklevel=2,
+        )
+
+    # Warn about categories absent from either dataset
+    warnings_list = []
+
+    for feature, missing in missing_categories.items():
+        if feature not in one_hot_cols:
+            continue
+
+        details = []
+
+        if missing["real_only"]:
+            details.append(
+                f"{', '.join(map(str, missing['real_only']))} (absent from synthetic)"
+            )
+
+        if missing["synthetic_only"]:
+            details.append(
+                f"{', '.join(map(str, missing['synthetic_only']))} (absent from real)"
+            )
+
+        if details:
+            warnings_list.append(f"  - {feature}: {'; '.join(details)}")
+
+    if warnings_list:
+        warnings.warn(
+            "Categories excluded from correlation heatmaps because they were absent "
+            "from one dataset:\n" + "\n".join(warnings_list),
+            UserWarning,
+            stacklevel=2,
+        )
+
+
+def encode_for_correlation(
+    real: pd.DataFrame, synthetic: pd.DataFrame, selected: list[str] | None = None, max_features: int = 200,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Encode categorical features in real and synthetic datasets for correlation analysis. 
+    Preserve all original features in the datasets and prioritize lower cardinality categorical features
+    for one-hot encoding when the number of total features does not exceed the maximum number of features.
+    Remaining categorical features are encoded as integers.
+
+    Args:
+        real (pd.DataFrame): Original dataset.
+        synthetic (pd.DataFrame): Synthetic dataset.
+        selected (dict[str, str] | None, optional): Optional list of features to specifically view. Defaults to None.
+        max_features (int, optional): The maximum number of features in the dataset. Defaults to 200.
 
     Returns:
-        tuple[pd.DataFrame, pd.DataFrame]: _description_
+        tuple[pd.DataFrame, pd.DataFrame]: Encoded real and synthetic datasets.
     """
-    n_real = len(real)
-    combined = pd.concat([real, synth], ignore_index=True,)
-    combined = combined.loc[:, ~combined.columns.str.startswith("Unnamed:")]
+    if selected is None:
+        selected = real.columns.tolist()
 
-    categorical_cols = combined.select_dtypes(
-        include=["object", "string", "category", "bool",]
-    ).columns
+    columns = [col for col in selected if col in real.columns and col in synthetic.columns]
 
-    low_cardinality = [
-        col for col in categorical_cols if combined[col].nunique(dropna=True) <= max_categories
+    if not columns:
+        raise ValueError("No features selected for correlation analysis.")
+
+    combined = pd.concat([real[columns], synthetic[columns]], ignore_index=True,)
+
+    categorical = [
+        col for col in columns if real[col].dtype == str or real[col].dtype == object
     ]
-    high_cardinality = [col for col in categorical_cols if col not in low_cardinality]
 
-    # One-hot only manageable categorical variables
-    encoded = pd.get_dummies(combined, columns=low_cardinality, dtype=int,)
+    # Identify categories not represented in both datasets (identified for removal)
+    missing_categories = {}
 
-    # Exclude high-cardinality categoricals from Pearson correlation
-    encoded = encoded.drop(columns=high_cardinality)
+    for col in categorical:
+        real_values = set(real[col].dropna().unique())
+        synth_values = set(synthetic[col].dropna().unique())
 
-    # TODO: add a limit to the encoding (perhaps preferring first to encode smaller card. cols first)
+        real_only = real_values - synth_values
+        synth_only = synth_values - real_values
 
-    return (encoded.iloc[:n_real], encoded.iloc[n_real:],)
+        if real_only or synth_only:
+            missing_categories[col] = {
+                "real_only": sorted(real_only, key=str),
+                "synthetic_only": sorted(synth_only, key=str),
+            }
+
+    remaining = max(0, max_features - len(columns))
+
+    # Prioritize lower cardinality categorical features for one-hot encoding
+    one_hot_cols = []
+    
+    if remaining > 0:
+        categorical.sort(key=lambda col: combined[col].nunique(dropna=True))
+
+        for col in categorical:
+            cardinality = combined[col].nunique(dropna=True)
+            additional = cardinality - 1
+
+            if 0 < additional <= remaining:
+                one_hot_cols.append(col)
+                remaining -= additional
+
+    excluded = [col for col in categorical if col not in one_hot_cols]
+
+    for col in excluded:
+        codes = pd.factorize(combined[col])[0]
+        # NOTE: maybe include a check for if -1 already exists (unlikely, but could happen)
+        combined[col] = pd.Series(codes, index=combined.index).replace(-1, np.nan)
+
+    # One-hot encode selected categorical features
+    encoded = pd.get_dummies(combined, columns=one_hot_cols, dtype=int,)
+
+    # Remove one-hot columns for categories missing from either real or synthetic datasets
+    drop_cols = [
+        f"{col}_{category}"
+        for col in one_hot_cols 
+        for categories in missing_categories.get(col, {}).values()
+        for category in categories
+    ]
+    
+    encoded = encoded.drop(columns=drop_cols, errors="ignore")
+
+    warn_correlation_encoding(
+        integer_encoded=excluded, one_hot_cols=one_hot_cols, missing_categories=missing_categories,
+    )
+
+    return encoded.iloc[:len(real)].copy(), encoded.iloc[len(real):].copy()
 
 
 def encode_for_shap(real: pd.DataFrame, synth: pd.DataFrame,) -> tuple[pd.DataFrame, pd.DataFrame]:
