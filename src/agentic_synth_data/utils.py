@@ -56,7 +56,8 @@ type GeneratorName = Literal[
     "TVAE",
     "GaussianCopula",
     "TabSyn",
-    "STaSY",
+    "STaSy_r4r",
+    "STaSy_original",
 ]
 
 # b: If agent-assisted selection is permitted.
