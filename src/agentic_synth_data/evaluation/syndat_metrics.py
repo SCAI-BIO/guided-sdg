@@ -444,7 +444,14 @@ def encode_for_correlation(
     combined = pd.concat([real[columns], synth[columns]], ignore_index=True,)
 
     categorical = [
-        col for col in columns if real[col].dtype == str or real[col].dtype == object
+        col for col in columns 
+        #if real[col].dtype == str or real[col].dtype == object # NOTE: There was an error due to dtype mismatch
+        if (
+            pd.api.types.is_bool_dtype(real[col]) or
+            pd.api.types.is_bool_dtype(synth[col]) or
+            not pd.api.types.is_numeric_dtype(real[col]) or
+            not pd.api.types.is_numeric_dtype(synth[col])
+        )
     ]
 
     # Identify categories not represented in both datasets (identified for removal)
