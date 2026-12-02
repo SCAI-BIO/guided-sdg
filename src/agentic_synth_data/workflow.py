@@ -727,7 +727,9 @@ class DataGen:
                 real=real, synth=synth, version_id=self.version_id,
             )
 
-        display_plots_ui(plot_paths=self.report.evaluate.plots, version_id=self.version_id,)
+        display_plots_ui(
+            plot_paths=self.report.evaluate.plots, version_id=self.version_id, real=real, synth=synth,
+        )
 
         st.divider()
 
@@ -1197,7 +1199,12 @@ class DataGen:
 
         st.subheader("Evaluation plots")
 
-        display_plots_ui(plot_paths=self.report.evaluate.plots,version_id=self.version_id,)
+        display_plots_ui(
+            plot_paths=self.report.evaluate.plots,
+            version_id=self.version_id,
+            real=self.train_df.copy(),
+            synth=self.synthetic_df.copy(),
+        )
 
         st.divider()
 

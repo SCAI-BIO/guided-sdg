@@ -72,14 +72,13 @@ def comma_sep(item_list: list) -> str:
     Args:
         item_list (list): list of items.
     """
-    n = len(item_list)
-    if n == 2:
+    if len(item_list) == 1:
+        return item_list[0]
+
+    if len(item_list) == 2:
         return " and ".join(item_list)
 
-    remaining = item_list[: n - 1]
-    last_item = item_list[-1]
-
-    return ", ".join(remaining) + ", and " + last_item
+    return ", ".join(item_list[:-1]) + ", and " + item_list[-1]
 
 
 def format_option(value: str) -> str:

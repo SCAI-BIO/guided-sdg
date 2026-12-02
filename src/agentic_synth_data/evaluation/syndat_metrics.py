@@ -1,5 +1,6 @@
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+import warnings
 
 from IPython.display import Image, display
 import numpy as np
@@ -361,42 +362,148 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 # Plot data preparation
 # ============================================================================
 
-def encode_for_correlation(
-    real: pd.DataFrame, synth: pd.DataFrame, max_categories: int = 10,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Encode categorical features for correlation analysis while limiting feature expansion.
+
+def warn_correlation_encoding(
+    integer_encoded: list[str], one_hot_cols: list[str], missing_categories: dict,
+) -> None:
+    """Warn about categorical encoding limitations in correlation plots. Warnings are issued when:
+    1. Categorical features are encoded as integers due to insufficient space (maximum feature count would be exceeded
+        by the addition of all categories as features).
+    2. Categories present in only one dataset are excluded from the correlation heatmaps when their features are one-hot
+        encoded.
 
     Args:
-        real (pd.DataFrame): The original (data_path) dataframe or the original dataframe with 
-            missing value markers replaced with nan (norm_na_df).
-        synth (pd.DataFrame): The synthetically generated dataframe.
-        max_categories (int, optional): _description_. Defaults to 10.
+        integer_encoded (list[str]): Categorical features encoded as integers instead of one-hot encoded.
+        one_hot_cols (list[str]): Categorical features selected for one-hot encoding.
+        missing_categories (dict): Categories present exclusively in the real or synthetic dataset,
+            grouped by feature.
+    """
+    # Warn about categorical features that could not be one-hot encoded
+    if integer_encoded:
+        warnings.warn(
+            "The following categorical features were integer encoded instead of one-hot "
+            f"encoded: {', '.join(integer_encoded)}",
+            UserWarning,
+            stacklevel=2,
+        )
+
+    # Warn about categories absent from either dataset
+    warnings_list = []
+
+    for feature, missing in missing_categories.items():
+        if feature not in one_hot_cols:
+            continue
+
+        details = []
+
+        if missing["real_only"]:
+            details.append(
+                f"{', '.join(map(str, missing['real_only']))} (absent from synthetic)"
+            )
+
+        if missing["synthetic_only"]:
+            details.append(f"{', '.join(map(str, missing['synthetic_only']))} (absent from real)")
+
+        if details:
+            warnings_list.append(f"  - {feature}: {'; '.join(details)}")
+
+    if warnings_list:
+        warnings.warn(
+            "Categories excluded from correlation heatmaps because they were absent "
+            "from one dataset:\n" + "\n".join(warnings_list),
+            UserWarning,
+            stacklevel=2,
+        )
+
+
+def encode_for_correlation(
+    real: pd.DataFrame, synth: pd.DataFrame, selected: list[str] | None = None, max_features: int = 200,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Encode categorical features in real and synthetic datasets for correlation analysis. 
+    Preserve all original features in the datasets and prioritize lower cardinality categorical features
+    for one-hot encoding when the number of total features does not exceed the maximum number of features.
+    Remaining categorical features are encoded as integers.
+
+    Args:
+        real (pd.DataFrame): Original dataset.
+        synthetic (pd.DataFrame): Synthetic dataset.
+        selected (dict[str, str] | None, optional): Optional list of features to specifically view. Defaults to None.
+        max_features (int, optional): The maximum number of features in the dataset. Defaults to 200.
 
     Returns:
-        tuple[pd.DataFrame, pd.DataFrame]: _description_
+        tuple[pd.DataFrame, pd.DataFrame]: Encoded real and synthetic datasets.
     """
-    n_real = len(real)
-    combined = pd.concat([real, synth], ignore_index=True,)
-    combined = combined.loc[:, ~combined.columns.str.startswith("Unnamed:")]
+    if selected is None:
+        selected = real.columns.tolist()
 
-    categorical_cols = combined.select_dtypes(
-        include=["object", "string", "category", "bool",]
-    ).columns
+    columns = [col for col in selected if col in real.columns and col in synth.columns]
 
-    low_cardinality = [
-        col for col in categorical_cols if combined[col].nunique(dropna=True) <= max_categories
+    if not columns:
+        raise ValueError("No features selected for correlation analysis.")
+
+    combined = pd.concat([real[columns], synth[columns]], ignore_index=True,)
+
+    categorical = [
+        col for col in columns if real[col].dtype == str or real[col].dtype == object
     ]
-    high_cardinality = [col for col in categorical_cols if col not in low_cardinality]
 
-    # One-hot only manageable categorical variables
-    encoded = pd.get_dummies(combined, columns=low_cardinality, dtype=int,)
+    # Identify categories not represented in both datasets (identified for removal)
+    missing_categories = {}
 
-    # Exclude high-cardinality categoricals from Pearson correlation
-    encoded = encoded.drop(columns=high_cardinality)
+    for col in categorical:
+        real_values = set(real[col].dropna().unique())
+        synth_values = set(synth[col].dropna().unique())
 
-    # TODO: add a limit to the encoding (perhaps preferring first to encode smaller card. cols first)
+        real_only = real_values - synth_values
+        synth_only = synth_values - real_values
 
-    return (encoded.iloc[:n_real], encoded.iloc[n_real:],)
+        if real_only or synth_only:
+            missing_categories[col] = {
+                "real_only": sorted(real_only, key=str),
+                "synthetic_only": sorted(synth_only, key=str),
+            }
+
+    remaining = max(0, max_features - len(columns))
+
+    # Prioritize lower cardinality categorical features for one-hot encoding
+    one_hot_cols = []
+    
+    if remaining > 0:
+        categorical.sort(key=lambda col: combined[col].nunique(dropna=True))
+
+        for col in categorical:
+            cardinality = combined[col].nunique(dropna=True)
+            additional = cardinality - 1
+
+            if 0 < additional <= remaining:
+                one_hot_cols.append(col)
+                remaining -= additional
+
+    excluded = [col for col in categorical if col not in one_hot_cols]
+
+    for col in excluded:
+        codes = pd.factorize(combined[col])[0]
+        # NOTE: maybe include a check for if -1 already exists (unlikely, but could happen)
+        combined[col] = pd.Series(codes, index=combined.index).replace(-1, np.nan)
+
+    # One-hot encode selected categorical features
+    encoded = pd.get_dummies(combined, columns=one_hot_cols, dtype=int,)
+
+    # Remove one-hot columns for categories missing from either real or synthetic datasets
+    drop_cols = [
+        f"{col}_{category}"
+        for col in one_hot_cols 
+        for categories in missing_categories.get(col, {}).values()
+        for category in categories
+    ]
+    
+    encoded = encoded.drop(columns=drop_cols, errors="ignore")
+
+    warn_correlation_encoding(
+        integer_encoded=excluded, one_hot_cols=one_hot_cols, missing_categories=missing_categories,
+    )
+
+    return encoded.iloc[:len(real)].copy(), encoded.iloc[len(real):].copy()
 
 
 def encode_for_shap(real: pd.DataFrame, synth: pd.DataFrame,) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -458,9 +565,8 @@ def _generate_plots(
     )
 
     # Correlation plots
-    real_corr, syn_corr = encode_for_correlation(real=real, synth=synth,)
-    syndat.visualization.plot_correlations(
-        real=real_corr, synthetic=syn_corr, store_destination=str(correlation_dir),
+    correlation_paths = _generate_correlation_plots(
+        real=real, synth=synth, output_dir=correlation_dir,
     )
 
     # SHAP discrimination plot
@@ -473,9 +579,33 @@ def _generate_plots(
 
     return {
         "distributions": sorted(distribution_dir.glob("*.png")),
-        "correlations": sorted(correlation_dir.glob("*.png")),
+        "correlations": correlation_paths,
         "shap": sorted(shap_dir.glob("*.png")),
     }
+
+
+def _generate_correlation_plots(real, synth, output_dir: Path, selected: list[str] | None = None):
+    """Generate correlation heatmaps for selected real and synthetic data features.
+
+    Args:
+        real (pd.DataFrame): The original dataset.
+        synth (pd.DataFrame): The synthetically generated dataset.
+        output_dir (Path): Directory for storing generated correlation plots.
+        selected (list[str] | None, optional): Features to include in the correlation analysis. Defaults
+            to None for selection of all shared features.
+
+    Returns:
+        list[Path]: Paths to the generated correlation plot images.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    real_corr, synth_corr = encode_for_correlation(real=real, synth=synth, selected=selected,)
+
+    syndat.visualization.plot_correlations(
+        real=real_corr, synthetic=synth_corr, store_destination=str(output_dir),
+    )
+
+    return sorted(output_dir.glob("*.png"))
 
 
 # ============================================================================
@@ -633,12 +763,16 @@ def generate_plots_ui(
     return st.session_state[paths_key]
 
 
-def display_plots_ui(plot_paths: dict[str, list[Path]], version_id: int,) -> None:
+def display_plots_ui(
+    plot_paths: dict[str, list[Path]], version_id: int, real: pd.DataFrame, synth: pd.DataFrame,
+) -> None:
     """Display previously generated distribution, correlation, and SHAP plots.
 
     Args:
         plot_paths (dict[str, list[Path]]): Plot images grouped by plot type.
         version_id (int): Denotes the version of the workflow attempt.
+        real (pd.DataFrame): The original dataframe (training set).
+        synth (pd.DataFrame): The synthetic dataframe.
     """
     cache_key = f"plots_{version_id}"
 
@@ -649,9 +783,9 @@ def display_plots_ui(plot_paths: dict[str, list[Path]], version_id: int,) -> Non
 
     plots = st.session_state[cache_key]
 
-    tab_dist, tab_corr, tab_shap = st.tabs([
-        "Distribution plots", "Correlation plots", "SHAP discrimination plot",
-    ])
+    tab_dist, tab_corr, tab_shap = st.tabs(
+        ["Distribution plots", "Correlation plots", "SHAP discrimination plot",]
+    )
 
     with tab_dist:
         st.write(
@@ -669,12 +803,45 @@ def display_plots_ui(plot_paths: dict[str, list[Path]], version_id: int,) -> Non
             "assess how well their correlation structures are preserved."
         )
 
-        plot_viewer(
-            images=plots["correlations"],
-            plot_type="correlation",
-            version_id=version_id,
-            show_filename=True,
-        )
+        common_features = [col for col in real.columns if col in synth.columns]
+
+        with st.form(key=f"correlation_selection_{version_id}"):
+            selected_features = st.multiselect(
+                label="**Select features for correlation analysis:**",
+                options=common_features,
+                default=common_features,
+            )
+
+            update = st.form_submit_button("Update correlation plots")
+
+            # TODO: include warning outputs in this section tab.
+
+        if update:
+            correlation_dir = OUTPUT_DIR / f"version_{version_id}" / "plots" / "correlations"
+
+            selected_features = selected_features or common_features
+
+            new_paths = _generate_correlation_plots(
+                real=real,
+                synth=synth,
+                output_dir=correlation_dir,
+                selected=selected_features,
+            )
+
+            # Update the cached paths and images
+            plot_paths["correlations"] = new_paths
+            plots["correlations"] = _cache_pngs(new_paths)
+
+            # Reset plot navigation
+            st.session_state[f"correlation_figure_idx_{version_id}"] = 0
+        
+        if plots["correlations"]:
+            plot_viewer(
+                images=plots["correlations"],
+                plot_type="correlation",
+                version_id=version_id,
+                show_filename=True,
+            )
 
     with tab_shap:
         st.write(
