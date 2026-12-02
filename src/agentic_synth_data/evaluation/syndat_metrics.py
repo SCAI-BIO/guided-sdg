@@ -805,17 +805,19 @@ def display_plots_ui(
 
         with st.form(key=f"correlation_selection_{version_id}"):
             selected_features = st.multiselect(
-                "Select features for correlation analysis",
+                label="**Select features for correlation analysis:**",
                 options=common_features,
                 default=common_features,
             )
 
-            update = st.form_submit_button(
-                "Update correlation plots", disabled=not selected_features,
-            )
+            update = st.form_submit_button("Update correlation plots")
+
+            # TODO: include warning outputs in this section tab.
 
         if update:
             correlation_dir = OUTPUT_DIR / f"version_{version_id}" / "plots" / "correlations"
+
+            selected_features = selected_features or common_features
 
             new_paths = _generate_correlation_plots(
                 real=real,
