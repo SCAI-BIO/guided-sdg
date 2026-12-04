@@ -230,7 +230,9 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
         warning = getattr(metrics.output_messages, output)
 
         if warning:
-            with st.expander(f"**:material/error: UserWarning:** {warning_message}"):
+            with st.expander(
+                f":orange-background[:orange[:material/error: **UserWarning:**]] {warning_message}"
+            ):
                 st.warning(warning)
 
         st.divider()
@@ -287,8 +289,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
         if metrics.output_messages.jsd:
             with st.expander(
-                ":material/error: **UserWarning:** Some variables may have been excluded "
-                "during computation."
+                ":orange-background[:orange[:material/error: **UserWarning:**]] Some variables may "
+                "have been excluded during computation."
             ):
                 st.warning(metrics.output_messages.jsd)
 
@@ -320,8 +322,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
         if metrics.output_messages.norm_corr_diff:
             with st.expander(
-                ":material/error: **UserWarning:** Click to view output while calculating "
-                "normalized correlation difference."
+                ":orange-background[:orange[:material/error: **UserWarning:**]] Click to view "
+                "output while calculating normalized correlation difference."
             ):
                 st.warning(metrics.output_messages.norm_corr_diff)
 
@@ -358,8 +360,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
             if metrics.output_messages.discrim_auc:
                 with st.expander(
-                    ":material/error: **UserWarning:** Click to view output while calculating "
-                    "discriminator AUC."
+                    ":orange-background[:orange[:material/error: **UserWarning:**]] Click to view "
+                    "output while calculating discriminator AUC."
                 ):
                     st.warning(metrics.output_messages.discrim_auc)
 

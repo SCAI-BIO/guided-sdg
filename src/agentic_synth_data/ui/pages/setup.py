@@ -140,7 +140,7 @@ with col2:
 
     if data_source == "Upload CSV":
         file = st.file_uploader(
-            "**Load a dataset**",
+            label="**Load a dataset**",
             type=["csv"],
             help="Maximum file size: 200 MB.",
         )
