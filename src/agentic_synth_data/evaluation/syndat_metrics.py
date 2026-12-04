@@ -367,13 +367,14 @@ def warn_correlation_encoding(
     integer_encoded: list[str], one_hot_cols: list[str], missing_categories: dict,
 ) -> None:
     """Warn about categorical encoding limitations in correlation plots. Warnings are issued when:
-    1. Categorical features are encoded as integers due to insufficient space (maximum feature count would be exceeded
-        by the addition of all categories as features).
-    2. Categories present in only one dataset are excluded from the correlation heatmaps when their features are one-hot
-        encoded.
+    1. Categorical features are encoded as integers due to insufficient space (maximum feature count
+        would be exceeded by the addition of all categories as features).
+    2. Categories present in only one dataset are excluded from the correlation heatmaps when their
+        features are one-hot encoded.
 
     Args:
-        integer_encoded (list[str]): Categorical features encoded as integers instead of one-hot encoded.
+        integer_encoded (list[str]): Categorical features encoded as integers instead of one-hot
+            encoded.
         one_hot_cols (list[str]): Categorical features selected for one-hot encoding.
         missing_categories (dict): Categories present exclusively in the real or synthetic dataset,
             grouped by feature.
@@ -417,18 +418,23 @@ def warn_correlation_encoding(
 
 
 def encode_for_correlation(
-    real: pd.DataFrame, synth: pd.DataFrame, selected: list[str] | None = None, max_features: int = 200,
+    real: pd.DataFrame,
+    synth: pd.DataFrame,
+    selected: list[str] | None = None,
+    max_features: int = 200,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Encode categorical features in real and synthetic datasets for correlation analysis. 
-    Preserve all original features in the datasets and prioritize lower cardinality categorical features
-    for one-hot encoding when the number of total features does not exceed the maximum number of features.
-    Remaining categorical features are encoded as integers.
+    Preserve all original features in the datasets and prioritize lower cardinality categorical
+    features for one-hot encoding when the number of total features does not exceed the maximum
+    number of features. Remaining categorical features are encoded as integers.
 
     Args:
         real (pd.DataFrame): Original dataset.
         synthetic (pd.DataFrame): Synthetic dataset.
-        selected (dict[str, str] | None, optional): Optional list of features to specifically view. Defaults to None.
-        max_features (int, optional): The maximum number of features in the dataset. Defaults to 200.
+        selected (dict[str, str] | None, optional): Optional list of features to specifically view.
+            Defaults to None.
+        max_features (int, optional): The maximum number of features in the dataset. Defaults to 
+            200.
 
     Returns:
         tuple[pd.DataFrame, pd.DataFrame]: Encoded real and synthetic datasets.
@@ -444,13 +450,13 @@ def encode_for_correlation(
     combined = pd.concat([real[columns], synth[columns]], ignore_index=True,)
 
     categorical = [
-        col for col in columns 
+        col for col in columns
         #if real[col].dtype == str or real[col].dtype == object # NOTE: There was an error due to dtype mismatch
         if (
             pd.api.types.is_bool_dtype(real[col]) or
-            pd.api.types.is_bool_dtype(synth[col]) or
-            not pd.api.types.is_numeric_dtype(real[col]) or
-            not pd.api.types.is_numeric_dtype(synth[col])
+            pd.api.types.is_bool_dtype(synth[col]) or not
+            pd.api.types.is_numeric_dtype(real[col]) or not
+            pd.api.types.is_numeric_dtype(synth[col])
         )
     ]
 
@@ -474,7 +480,7 @@ def encode_for_correlation(
 
     # Prioritize lower cardinality categorical features for one-hot encoding
     one_hot_cols = []
-    
+
     if remaining > 0:
         categorical.sort(key=lambda col: combined[col].nunique(dropna=True))
 
@@ -499,11 +505,11 @@ def encode_for_correlation(
     # Remove one-hot columns for categories missing from either real or synthetic datasets
     drop_cols = [
         f"{col}_{category}"
-        for col in one_hot_cols 
+        for col in one_hot_cols
         for categories in missing_categories.get(col, {}).values()
         for category in categories
     ]
-    
+
     encoded = encoded.drop(columns=drop_cols, errors="ignore")
 
     warn_correlation_encoding(
@@ -598,8 +604,8 @@ def _generate_correlation_plots(real, synth, output_dir: Path, selected: list[st
         real (pd.DataFrame): The original dataset.
         synth (pd.DataFrame): The synthetically generated dataset.
         output_dir (Path): Directory for storing generated correlation plots.
-        selected (list[str] | None, optional): Features to include in the correlation analysis. Defaults
-            to None for selection of all shared features.
+        selected (list[str] | None, optional): Features to include in the correlation analysis.
+            Defaults to None for selection of all shared features.
 
     Returns:
         list[Path]: Paths to the generated correlation plot images.
@@ -841,7 +847,7 @@ def display_plots_ui(
 
             # Reset plot navigation
             st.session_state[f"correlation_figure_idx_{version_id}"] = 0
-        
+
         if plots["correlations"]:
             plot_viewer(
                 images=plots["correlations"],
