@@ -273,7 +273,7 @@ class DataGen:
         # Granted, this deviates from CLI...
         # TODO: include CLI implementation of this
         # TODO: also must consider when missing value handling is applied.
-        st.subheader("Covariate exclusion")
+        st.subheader("Feature exclusion")
 
         st.write(
             "Select the features that should be retained for synthetic data generation. "
@@ -283,14 +283,14 @@ class DataGen:
         cols = self.dtype_handled_df.columns.tolist()
 
         selected_cols = st.multiselect(
-            label="**Select features:**",
+            label="**Select features**",
             options=cols,
             default=cols,
             key="selected_covariates",
         )
 
         if not selected_cols:
-            st.warning("Select at least one column.")
+            st.warning("**Warning:** Select at least one column.")
             st.stop()
 
         st.write(
@@ -561,25 +561,31 @@ class DataGen:
             else:
                 sample_size = len(self.source_df)
 
-            with st.status(f"Generating data with {generator}...", expanded=True) as status:
-                output = StreamlitOutput()
+            placeholder = st.empty()
 
-                with redirect_stdout(output):
-                    self.synthetic_path, self.synthetic_df = strategy._run(
-                        n_samples=sample_size,
-                        prep_path=self.prepared_path,
-                        parameters=self.request.generator.parameters,
-                        version_id=self.version_id,
-                    )
+            with placeholder.container():
+                with st.expander(
+                    f"Generating data with {generator}...", expanded=True, icon="spinner",
+                ):
+                    output = StreamlitOutput()
 
-                status.update(
+                    with redirect_stdout(output):
+                        self.synthetic_path, self.synthetic_df = strategy._run(
+                            n_samples=sample_size,
+                            prep_path=self.prepared_path,
+                            parameters=self.request.generator.parameters,
+                            version_id=self.version_id,
+                        )
+
+            with placeholder.container():
+                with st.expander(
                     label=(
-                        f"Synthetic data successfully generated with {generator}. Click to view "
-                        "generation logs."
+                        ":material/check_circle: Synthetic data successfully generated with "
+                        f"{generator}. Click to view generation logs."
                     ),
-                    state="complete",
                     expanded=False,
-                )
+                ):
+                    st.code(output.buffer)
 
             st.session_state.synthetic_path = self.synthetic_path
             st.session_state.synthetic_df = self.synthetic_df

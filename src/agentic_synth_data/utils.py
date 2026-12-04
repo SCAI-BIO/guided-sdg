@@ -341,7 +341,7 @@ def display_downloads_ui(version_id: int) -> None:
     version = st.session_state.revision_history.get(version_id)
 
     if version is None:
-        st.warning(f"Version {version_id} was not found.")
+        st.warning(f"**Warning:** Version {version_id} was not found.")
         return
 
     data_name = Path(version.data_path).stem

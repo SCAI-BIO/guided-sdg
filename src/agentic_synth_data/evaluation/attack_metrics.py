@@ -1,5 +1,6 @@
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+import re
 from typing import Optional
 
 from anonymeter.evaluators import InferenceEvaluator, LinkabilityEvaluator, SinglingOutEvaluator
@@ -171,8 +172,7 @@ def calculate_attack_metrics(
     write_attack_metric(metric_name="Singling out", metric=so_risk,)
 
     # Select columns for inference and linkability risk:
-    print("\nAgent is selecting columns for the following privacy metrics to be assessed:" \
-        "\n- Inference risk\n- Linkability risk")
+    print("\nAgent is selecting columns to calculate metrics...")
 
     # TODO: add agent column selection caching to verify only saved once
     cols = invoke_agent(
@@ -476,6 +476,23 @@ def anonymize_paths(message: str | None) -> str | None:
     return message.replace(str(home), str(replacement))
 
 
+def round_output_floats(text: str, decimals: int = 3) -> str:
+    """Round floating point numbers in a captured output.
+
+    Args:
+        text (str): Text from captured output
+        decimals (int, optional): Number of decimals. Defaults to 3.
+
+    Returns:
+        str: The captured output with rounded floats.
+    """
+    return re.sub(
+        r"-?\d+\.\d+(?:[eE][+-]?\d+)?",
+        lambda match: f"{float(match.group()):.{decimals}f}",
+        text,
+    )
+
+
 def show_anonymeter_warning_ui(output: str) -> None:
     """Show Anonymeter UserWarning initially and add an expandable box to allow for more information
     to be visible (UI).
@@ -486,9 +503,9 @@ def show_anonymeter_warning_ui(output: str) -> None:
     start = output.find("UserWarning:")
 
     if start != -1:
-        warning_summary = output[start:].replace("UserWarning", "**UserWarning**")
+        warning_summary = output[start:].replace("UserWarning", ":material/error: **UserWarning**")
 
-        with st.expander(warning_summary):
+        with st.expander(round_output_floats(warning_summary)):
             st.warning(output)
 
 
