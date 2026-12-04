@@ -640,8 +640,6 @@ def handle_missing_values_ui(
 
         st.divider()
 
-        st.write("#### Review of missing value handling results:")
-
         # Categorical value imputation
         cat_strategy = request.missing_values.impute.categorical_strategy
         if cat_cols:
@@ -682,6 +680,8 @@ def handle_missing_values_ui(
                 columns=cat_cols,
                 index=df.index,
             )
+
+            st.write("#### Review of missing value handling results:")
 
             st.write(
                 f"- There are {df[cat_cols].isna().sum().sum()} remaining null values"

@@ -14,7 +14,7 @@ from agentic_synth_data.prompts.evaluation import eval_review_message, evaluatio
 from agentic_synth_data.config import SynthesisRequest
 
 
-def status_badge(status: Literal['satisfactory', 'needs_review', 'not_satisfactory']) -> None:
+def status_badge(status: Literal["satisfactory", "needs_review", "not_satisfactory"]) -> None:
     """Displays a badge corresponding to the status determined by the agent.
 
     Args:
@@ -34,8 +34,8 @@ def evaluation(
     request: SynthesisRequest,
     syndat_metrics: SyndatMetrics,
     attack_metrics: AttackMetrics,
-    agent: Optional[CompiledStateGraph] | None = None,
-    config: RunnableConfig | None = None,
+    agent: CompiledStateGraph,
+    config: RunnableConfig,
 ) -> AgentEval:
     """The agent evaluates the synthetic dataset using calculated metrics.
 
@@ -45,10 +45,10 @@ def evaluation(
         synthetic_df (pd.DataFrame): The synthetically generated dataframe.
         request (SynthesisRequest): Dictionary of the user's preferences. This is used as
             a record of the processing done to generate the synthetic data.
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to evaluate the
-            synthetic data based on SYNDAT metrics. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to evaluate the synthetic data based on
+            SYNDAT metrics. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation. Defaults to 
+            None.
 
     Returns:
         AgentEval: The decision plan based on the agent's assessment.
@@ -87,8 +87,8 @@ def evaluation_ui(
     request: SynthesisRequest,
     syndat_metrics: SyndatMetrics,
     attack_metrics: AttackMetrics,
-    agent: Optional[CompiledStateGraph] | None = None,
-    config: RunnableConfig | None = None,
+    agent: CompiledStateGraph,
+    config: RunnableConfig,
 ) -> AgentEval:
     """The agent evaluates the synthetic dataset using calculated metrics (UI).
 
@@ -98,10 +98,10 @@ def evaluation_ui(
         synthetic_df (pd.DataFrame): The synthetically generated dataframe.
         request (SynthesisRequest): Dictionary of the user's preferences. This is used as
             a record of the processing done to generate the synthetic data.
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to evaluate the
-            synthetic data based on SYNDAT metrics. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to evaluate the synthetic data based on 
+            SYNDAT metrics. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation. Defaults to
+            None.
 
     Returns:
         AgentEval: The decision plan based on the agent's assessment.
@@ -294,6 +294,7 @@ def evaluation_review_ui(
     with st.container(border=True):
         st.write("**Workflow result status:**")
         status_badge(agent_decision.status)
+        st.caption("As determined by the agent.")
 
     choice = st.selectbox(
         label="**Would you like to finish or revise the workflow?**",

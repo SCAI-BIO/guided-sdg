@@ -120,7 +120,7 @@ def calculate_metrics(real: pd.DataFrame, synth: pd.DataFrame,) -> SyndatMetrics
     Returns:
         SyndatMetrics: Calculated metrics and captured output messages.
     """
-    metrics = _calculate_metrics(real, synth,)
+    metrics = _calculate_metrics(real=real, synth=synth)
 
     # Jensen-Shannon Distances:
     for col, score in metrics.jsd.items():
@@ -191,7 +191,7 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
             "Measures how well the synthetic dataset preserves the relationships between "
             "features in the original dataset. Higher scores indicate better preservation "
             "of the original correlation structure.",
-            "Click to view output while calculating normalized correlation difference.",
+            "Click to view output while calculating correlation score.",
         ),
         (
             "discrimination",
@@ -199,7 +199,7 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
             "Measures how difficult it is for a classifier to distinguish between real and "
             "synthetic records. Higher scores indicate that the datasets are more difficult "
             "to distinguish.",
-            "Click to view output while calculating discriminator AUC.",
+            "Click to view output while calculating discrimination score.",
         ),
     ]
 
@@ -216,21 +216,24 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
         st.metric(
             label=f"**{metric.capitalize()}**",
-            value=f"{value:.2f}" if value is not None and pd.notna(value) else "N/A",
-            delta=calculate_delta(current=value, previous=prev_value, decimals=2,)
+            # NOTE: Update once Syndat has been corrected (remove `round()`)
+            value=(
+                f"{round(value)} out of 100" if value is not None and pd.notna(value) else "N/A"
+            ),
+            delta=calculate_delta(current=value, previous=prev_value, decimals=0,)
             if value is not None and pd.notna(value) else None,
         )
+
+        if prev_metrics is not None:
+            st.caption("Changes in normalized scores compared to the previous version.")
 
         warning = getattr(metrics.output_messages, output)
 
         if warning:
-            with st.expander(f"**UserWarning:** {warning_message}"):
+            with st.expander(f"**:material/error: UserWarning:** {warning_message}"):
                 st.warning(warning)
 
         st.divider()
-
-    if prev_metrics is not None:
-        st.caption("Changes in normalized scores compared to the previous version.")
 
     with st.expander("Click to view detailed evaluation metrics"):
         st.write(
@@ -284,7 +287,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
         if metrics.output_messages.jsd:
             with st.expander(
-                "**UserWarning:** Some variables may have been excluded during computation."
+                ":material/error: **UserWarning:** Some variables may have been excluded "
+                "during computation."
             ):
                 st.warning(metrics.output_messages.jsd)
 
@@ -316,8 +320,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
         if metrics.output_messages.norm_corr_diff:
             with st.expander(
-                "**UserWarning:** Click to view output while calculating normalized correlation "
-                "difference."
+                ":material/error: **UserWarning:** Click to view output while calculating "
+                "normalized correlation difference."
             ):
                 st.warning(metrics.output_messages.norm_corr_diff)
 
@@ -326,7 +330,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
         # Discriminator AUC:
         if metrics.discrim_auc is None:
             st.warning(
-                "Discriminator AUC cannot be calculated with fewer than 2 synthetic samples."
+                "**Warning:** Discriminator AUC cannot be calculated with fewer "
+                "than 2 synthetic samples."
             )
 
         else:
@@ -353,7 +358,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
             if metrics.output_messages.discrim_auc:
                 with st.expander(
-                    "**UserWarning:** Click to view output while calculating discriminator AUC."
+                    ":material/error: **UserWarning:** Click to view output while calculating "
+                    "discriminator AUC."
                 ):
                     st.warning(metrics.output_messages.discrim_auc)
 
@@ -820,7 +826,7 @@ def display_plots_ui(
 
         with st.form(key=f"correlation_selection_{version_id}"):
             selected_features = st.multiselect(
-                label="**Select features for correlation analysis:**",
+                label="**Select features for correlation analysis**",
                 options=common_features,
                 default=common_features,
             )

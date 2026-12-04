@@ -164,11 +164,11 @@ def eval_review_message(agent_decision: AgentEval, response: str):
     """)
 
 
-def attack_column_selection_message(stypes: SemanticTypes,) -> str:
+def attack_column_selection_message(stypes: SemanticTypes) -> str:
+    """Create prompt for agent to assist with column selection for privacy risk evaluation."""
     return dedent(f"""
-    You need to come up with appropriate auxiliary columns and secret arguments for 
-    both linkability and inference risks. The columns selected will be used for 
-    their calculation.
+    Select appropriate auxiliary columns for linkability and inference risk, and also a secret
+    column for inference risk.
 
     The dataset has the following column names and semantic types:
     {stypes}
@@ -176,19 +176,22 @@ def attack_column_selection_message(stypes: SemanticTypes,) -> str:
     Rules:
     - Only use columns that are present in the dataset.
     - Linkability aux_cols and inference aux_cols may be different.
-    - Linkability aux_cols must be a list containing exactly two non-empty column groups.
-    - Inference aux_cols must be a flat list of columns.
+    - Linkability aux_cols must contain exactly two non-empty column groups.
+    - Each linkability group must contain unique columns (both must not share columns either).
+    - Linkability groups may contain different numbers of columns.
+    - Inference aux_cols must be a non-empty, flat list of columns.
     - Inference secret must be one column.
     - Do not include the inference secret inside inference aux_cols.
-    - Prefer quasi-identifiers for aux_cols.
-    - Prefer either sensitive, target-like, or outcome-like columns for the inference secret.
-    - Return valid JSON only. No markdown. No explanation.
+    - Prefer quasi-identifiers for linkability aux_cols.
+    - Prefer columns that may predict the secret for inference aux_cols.
+    - Prefer sensitive, target-like, or outcome-like columns for the inference secret.
+    - Return valid JSON only. No markdown. No additional explanation.
 
     JSON format:
     {{
         "linkability_aux_cols": [["col_a", "col_b"],["col_c", "col_d"]],
         "inference_aux_cols": ["col_e", "col_f", "col_g"],
         "secret": "col_h",
-        "rationale": "short explanation of why you chose certain assignments."
+        "rationale": "Short explanation of the column selection."
     }}
     """)
