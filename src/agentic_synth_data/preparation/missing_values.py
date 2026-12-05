@@ -1,4 +1,4 @@
-from typing import Optional, Any, get_args
+from typing import Any, get_args
 
 from langchain_core.runnables import RunnableConfig
 import pandas as pd
@@ -167,7 +167,7 @@ def handle_missing_values(
     df: pd.DataFrame,
     request: SynthesisRequest,
     stypes: SemanticTypes,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
 ) -> tuple[pd.DataFrame, SynthesisRequest] | None:
     """Handle missing values in a dataframe based on user defined preferences.
@@ -182,10 +182,9 @@ def handle_missing_values(
         request (SynthesisRequest): User preferences for data synthesis.
         stypes (SemanticTypes): Map of column names to semantic types (e.g., categorical,
             ordinal, integer, float).
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to recommend 
-            a strategy for missing values. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a strategy for missing
+            values. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         tuple[pd.DataFrame, dict[str, Any]] | None: 
@@ -397,7 +396,7 @@ def handle_missing_values_ui(
     df: pd.DataFrame,
     request: SynthesisRequest,
     stypes: SemanticTypes,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
 ) -> tuple[pd.DataFrame, SynthesisRequest] | None:
     """Handle missing values in a dataframe based on user defined preferences (UI).
@@ -412,10 +411,9 @@ def handle_missing_values_ui(
         request (SynthesisRequest): User preferences for data synthesis.
         stypes (SemanticTypes): Map of column names to semantic types (e.g., categorical,
             ordinal, integer, float).
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to 
-            recommend a strategy for missing values. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a strategy for missing
+            values. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         tuple[pd.DataFrame, dict[str, Any]] | None: 

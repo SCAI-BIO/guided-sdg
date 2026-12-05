@@ -1,7 +1,6 @@
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import re
-from typing import Optional
 
 from anonymeter.evaluators import InferenceEvaluator, LinkabilityEvaluator, SinglingOutEvaluator
 from langchain_core.runnables import RunnableConfig
@@ -133,8 +132,8 @@ def calculate_attack_metrics(
     synth: pd.DataFrame,
     stypes: SemanticTypes,
     dtypes: dict[str, str],
-    agent: Optional[CompiledStateGraph] | None = None,
-    config: RunnableConfig | None = None,
+    agent: CompiledStateGraph,
+    config: RunnableConfig,
 ) -> AttackMetrics:
     """Calculate Anonymeter metrics with agent assistance for column selection.
     
@@ -144,10 +143,9 @@ def calculate_attack_metrics(
         synth (pd.DataFrame): Synthetically generated dataset.
         stypes (SemanticTypes): Semantic types assigned to each column.
         dtypes (dict[str, str]): Python storage dtypes for each column.
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to select
-            variables privacy metric calculation. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to select variables privacy metric
+            calculation. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         AttackMetrics: Anonymeter privacy metric output (e.g., singling out, linkability, and 
@@ -236,8 +234,8 @@ def calculate_attack_metrics_ui(
     dtypes: dict[str, str],
     key_prefix: str,
     prev_metrics: AttackMetrics | None = None,
-    agent: Optional[CompiledStateGraph] | None = None,
-    config: RunnableConfig | None = None,
+    agent: CompiledStateGraph | None = None,
+    config: RunnableConfig  | None = None,
 ) -> AttackMetrics:
     """Calculate Anonymeter metrics with agent assistance for column selection (UI).
 
@@ -247,10 +245,10 @@ def calculate_attack_metrics_ui(
         synth (pd.DataFrame): Synthetically generated dataset.
         stypes (SemanticTypes): Semantic types assigned to each column.
         dtypes (dict[str, str]): Python storage dtypes for each column.
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to select
-            variables privacy metric calculation. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph | None): LangGraph agent used to select variables privacy metric
+            calculation. Defaults to None.
+        config (RunnableConfig | None = None): Configuration passed to the agent during invocation.
+            Defaults to None.
 
     Returns:
         AttackMetrics: Anonymeter privacy metric output (e.g., singling out, linkability, and 

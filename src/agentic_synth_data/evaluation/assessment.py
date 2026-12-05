@@ -1,4 +1,4 @@
-from typing import Literal, Optional
+from typing import Literal
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
@@ -67,7 +67,7 @@ def evaluation(
     )
 
     print(
-        "\nEvaluation:"
+        "\nEvaluation:\n"
         f"- Status: {eval_plan.status}"
     )
 
@@ -172,18 +172,15 @@ def display_agent_evaluation_ui(agent_decision: AgentEval) -> None:
 
 
 def evaluation_review(
-    agent_decision: AgentEval,
-    agent: Optional[CompiledStateGraph] | None = None,
-    config: RunnableConfig | None = None
+    agent_decision: AgentEval, agent: CompiledStateGraph, config: RunnableConfig,
 ) -> str:
     """User asks questions about agent's assessment/discusses details to focus on.
 
     Args:
         agent_decision (AgentEval): Agent's evaluation decision.
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to review the 
-            evaluation. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to review the evaluation. Defaults
+            to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         str: Whether the workflow should finish or be revised.
@@ -217,18 +214,17 @@ def evaluation_review(
 
 def evaluation_review_ui(
     agent_decision: AgentEval,
-    agent: Optional[CompiledStateGraph] | None = None,
-    config: RunnableConfig | None = None,
+    agent: CompiledStateGraph,
+    config: RunnableConfig,
     version_id: int | None = None,
 ) -> str:
     """User asks questions about agent's assessment/discusses details to focus on (UI).
 
     Args:
         agent_decision (AgentEval): Agent's evaluation decision.
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to review the 
-            evaluation. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to review the evaluation. 
+            Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         str: Whether the workflow should finish or be revised.

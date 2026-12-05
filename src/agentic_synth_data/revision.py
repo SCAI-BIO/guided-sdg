@@ -1,4 +1,4 @@
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
@@ -29,7 +29,7 @@ def plan_update(
     request: SynthesisRequest,
     agent_decision: AgentEval,
     report: Report,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
 ) -> dict | None:
     """Agent suggests possible retroactive changes, which the user can select from.
@@ -42,7 +42,7 @@ def plan_update(
         request (SynthesisRequest): User preferences for data synthesis.
         agent_decision (AgentEval): Agent decision based on results.
         report (Report): Report containing information gathered throughout the workflow steps.
-        agent (Optional[CompiledStateGraph]): LangGraph agent used to update the current data
+        agent (CompiledStateGraph): LangGraph agent used to update the current data
             synthesis plan.
         config (RunnableConfig): Configuration passed to the agent during invocation.
 
@@ -93,7 +93,7 @@ def plan_update_ui(
     request: SynthesisRequest,
     agent_decision: AgentEval,
     report: Report,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     version_id: int,
 ) -> dict | None:
@@ -107,7 +107,7 @@ def plan_update_ui(
         request (SynthesisRequest): User preferences for data synthesis.
         agent_decision (AgentEval): Agent decision based on results.
         report (Report): Report containing information gathered throughout the workflow steps.
-        agent (Optional[CompiledStateGraph]): LangGraph agent used to update the current data
+        agent (CompiledStateGraph): LangGraph agent used to update the current data
             synthesis plan.
         config (RunnableConfig): Configuration passed to the agent during invocation.
         version_id (int): Denotes the version of the workflow attempt.
@@ -181,7 +181,7 @@ def generator_update(
     request: SynthesisRequest,
     agent_decision: AgentEval,
     report: Report,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
 ) -> GeneratorRevisionOption | None:
     """Ask agent for for possible generator revision options and returns the option selected by 
@@ -192,7 +192,7 @@ def generator_update(
         agent_decision (AgentEval): Agent decision on results: satisfactory | not_satisfactory |
             needs_review.
         report (Report): Report containing information gathered throughout the workflow steps.
-        agent (Optional[CompiledStateGraph]): LangGraph agent used to recommend a generator.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a generator.
         config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
@@ -234,7 +234,7 @@ def generator_update_ui(
     request: SynthesisRequest,
     agent_decision: AgentEval,
     report: Report,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     version_id: int,
 ) -> GeneratorRevisionOption | None | Literal["pending"]:
@@ -246,7 +246,7 @@ def generator_update_ui(
         agent_decision (AgentEval): Agent decision on results: satisfactory | not_satisfactory |
             needs_review.
         report (Report): Report containing information gathered throughout the workflow steps.
-        agent (Optional[CompiledStateGraph]): LangGraph agent used to recommend a generator.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a generator.
         config (RunnableConfig): Configuration passed to the agent during invocation.
         version_id (int): Denotes the version of the workflow attempt.
 
@@ -333,13 +333,13 @@ def generator_update_ui(
 
 
 def parameter_update(
-    selected_mechanism: GeneratorName, agent: Optional[CompiledStateGraph], config: RunnableConfig,
+    selected_mechanism: GeneratorName, agent: CompiledStateGraph, config: RunnableConfig,
 ) -> str | None:
     """Ask agent for possible parameter revision.
 
     Args:
         selected_mechanism (GeneratorName): The selected mechanism.
-        agent (Optional[CompiledStateGraph]): LangGraph agent used to recommend a generator.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a generator.
         config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
@@ -394,7 +394,7 @@ def parameter_update(
 
 def parameter_update_ui(
     selected_mechanism: GeneratorName,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     version_id: int,
 ) -> dict[str, Any] | None | Literal["pending"]:
@@ -402,7 +402,7 @@ def parameter_update_ui(
 
     Args:
         selected_mechanism (GeneratorName): The selected mechanism.
-        agent (Optional[CompiledStateGraph]): LangGraph agent used to recommend a generator.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a generator.
         config (RunnableConfig): Configuration passed to the agent during invocation.
         version_id (int): Denotes the version of the workflow attempt.
 
@@ -469,7 +469,7 @@ def parameter_update_ui(
 
 def missing_update(
     request: SynthesisRequest,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
 ) -> MissingRevisionOption | None:
     """
@@ -478,7 +478,7 @@ def missing_update(
 
     Args:
         request (SynthesisRequest): User preferences for data synthesis.
-        agent (Optional[CompiledStateGraph]): LangGraph agent used to recommend a strategy for 
+        agent (CompiledStateGraph): LangGraph agent used to recommend a strategy for 
             missing values.
         config (RunnableConfig): Configuration passed to the agent during invocation.
 
@@ -529,7 +529,7 @@ def missing_update(
 
 def missing_update_ui(
     request: SynthesisRequest,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     version_id: int,
 ) -> MissingRevisionOption | None | Literal["pending"]:
@@ -539,7 +539,7 @@ def missing_update_ui(
 
     Args:
         request (SynthesisRequest): User preferences for data synthesis.
-        agent (Optional[CompiledStateGraph]): LangGraph agent used to recommend a strategy for 
+        agent (CompiledStateGraph): LangGraph agent used to recommend a strategy for 
             missing values.
         config (RunnableConfig): Configuration passed to the agent during invocation.
         version_id (int): Denotes the version of the workflow attempt.
@@ -565,6 +565,8 @@ def missing_update_ui(
 
     else:
         revision_plan = st.session_state[plan_key]
+
+    st.subheader("Parameter revision")
 
     info_helper_message(
         message="The agent has finished determining parameter options.",

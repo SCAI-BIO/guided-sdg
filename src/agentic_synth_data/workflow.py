@@ -37,7 +37,7 @@ from agentic_synth_data.generation.strategies.factory import get_generator_strat
 from agentic_synth_data.generation.selection import select_generator, \
     select_generator_ui, generator_profile, generator_profile_ui
 from agentic_synth_data.utils import DATA_DIR, OUTPUT_DIR, df_formatter_st, \
-    format_response, output_default_parameters, comma_sep
+    format_response, output_default_parameters, comma_sep, detect_container_runtime
 
 
 class DataGen:
@@ -88,6 +88,8 @@ class DataGen:
         # TODO: record paths in report only (no need for additional attributes if already recorded)
         self.prepared_path: Path | None = None # What is input into the tool (either with or without missing value handling)
         self.synthetic_path: Path | None = None
+
+        self.container_runtime = detect_container_runtime()
 
         # Agent configuration
         self.model: BaseChatModel = create_model(
@@ -190,7 +192,9 @@ class DataGen:
             df=self.dtype_handled_df, agent=self.agent, config=self.config
         )
 
-        self.train_df, self.test_df = train_test_split(self.dtype_handled_df, test_size=0.2)
+        self.selected_df = self.dtype_handled_df.copy()
+
+        self.train_df, self.test_df = train_test_split(self.selected_df, test_size=0.2)
         print("\n🠊 Created train/test split")
         return self.train_df
 
