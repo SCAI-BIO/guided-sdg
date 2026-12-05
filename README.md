@@ -4,6 +4,15 @@
   <img alt="guided-sdg-image" src="src/agentic_synth_data/images/icon.png">
 </picture>
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24500909.svg)](https://doi.org/10.5281/zenodo.24500909)
+[![CI](https://github.com/SCAI-BIO/guided-sdg/actions/workflows/ci.yaml/badge.svg)](https://github.com/SCAI-BIO/guided-sdg/actions/workflows/ci.yaml)
+[![Release](https://img.shields.io/github/v/release/SCAI-BIO/guided-sdg)](https://github.com/SCAI-BIO/guided-sdg/releases/latest)
+[![Python 3.13](https://img.shields.io/badge/python-3.13-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
+
+## About
+
 GuidedSDG is a Large Language Model (LLM) assisted workflow for synthetic tabular data generation and evaluation.
 
 The application guides users through data preparation, generator selection, synthetic data generation, and evaluation. It incorporates human-in-the-loop (HITL) interactions, allowing users to review and revise agent recommendations throughout the workflow.
@@ -82,6 +91,29 @@ docker compose up -d --build
 
 Click [here](http://localhost:8080) to access the Streamlit interface after running the container.
 
+---
+
+**Troubleshooting: Podman network issues**
+
+When using Podman, network creation may fail if its automatically assigned subnet conflicts with an existing network.
+
+If the following error occurs:
+
+`Error: could not find free subnet from subnet pools`
+
+Create the project's network manually using an available subnet:
+```bash
+podman network create --subnet 172.31.250.0/24 guided-sdg_default
+```
+
+Then restart the application:
+
+```bash
+podman compose up -d --build
+```
+
+---
+
 To stop the containers:
 ```bash
 # Using Podman:
@@ -135,10 +167,24 @@ docker compose down # ""
 
 *Info:* Each check mark (✓) indicates that the LLM agent is invoked to assist during the workflow. The agent is only involved in making suggestions.
 
-**Note:**
-- Using generative models from [Synthetic Data Release](https://github.com/spring-epfl/synthetic_data_release).
-- Using synthetic data evaluation metrics from [syndat](https://github.com/SCAI-BIO/syndat)
-- Using privacy risk evaluation metrics from [anonymeter](https://github.com/statice/anonymeter)
+## References
+- **Syndat:** Adams, T., Birkenbihl, C., Otte, K., et al. (2025).
+  *On the fidelity versus privacy and utility trade-off of synthetic patient data*.
+  iScience, 28.
+  [Publication](https://doi.org/10.1016/j.isci.2025.112382) |
+  [GitHub](https://github.com/SCAI-BIO/syndat)
+- **Anonymeter:** Giomi, M., Boenisch, F., Wehmeyer, C., & Tasnádi, B. (2023).
+  *A Unified Framework for Quantifying Privacy Risk in Synthetic Data*.
+  Proceedings on Privacy Enhancing Technologies.
+  [Publication](https://doi.org/10.56553/popets-2023-0055) |
+  [GitHub](https://github.com/statice/anonymeter)
+- **Synthetic Data Release:** Stadler, T., Oprisanu, B., & Troncoso, C. (2022).
+  *Synthetic Data – Anonymisation Groundhog Day*.
+  31st USENIX Security Symposium.
+  [Publication](https://www.usenix.org/conference/usenixsecurity22/presentation/stadler) |
+  [GitHub](https://github.com/spring-epfl/synthetic_data_release)
+
+### Icon attribution
 - <a href="https://www.flaticon.com/free-icons/chart" title="chart icons">Chart icons created by mynamepong - Flaticon</a>
 
 ## Project structure

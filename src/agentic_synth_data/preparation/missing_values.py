@@ -1,4 +1,4 @@
-from typing import Optional, Any, get_args
+from typing import Any, get_args
 
 from langchain_core.runnables import RunnableConfig
 import pandas as pd
@@ -20,8 +20,8 @@ from agentic_synth_data.schemas.synthesis_request import SynthesisRequest, Imput
 # ============================================================================
 
 def update_missing_value_choice(request: SynthesisRequest) -> SynthesisRequest:
-    """Update missing value handling choice in the case that either the remove all or
-     threshold setting for null values is too harsh.
+    """Update missing value handling choice in the case that the remove setting for null values
+    is too harsh.
 
     Args:
         request (SynthesisRequest): User preferences for data synthesis.
@@ -30,27 +30,20 @@ def update_missing_value_choice(request: SynthesisRequest) -> SynthesisRequest:
         SynthesisRequest: Updated synthesis request.
     """
     choice = pyip.inputMenu(
-        choices=["auto", "impute", "threshold"],
+        choices=["auto", "impute",],
         prompt="\nPlease select another method to handle missing values:\n",
         numbered=True
     )
 
     request.missing_values.mode = choice
 
-    if choice == "threshold":
-        value = pyip.inputInt(
-            "\nSet the maximum number of missing values allowed per row:\n",
-            min=0,
-        )
-
-        request.missing_values.threshold = value
-        request.missing_values.impute = ImputationConfig()
-
-    elif choice == "impute":
+    if choice == "impute":
         cat_choice = pyip.inputMenu(
             choices=get_args(CategoricalChoiceAuto.__value__), # pylint: disable=no-member
-            prompt="\nHow would you like to handle missing categorical values? Select 'auto' " \
-                "if you would like a suggestion.\n",
+            prompt=(
+                "\nHow would you like to handle missing categorical values? Select 'auto' "
+                "if you would like a suggestion.\n"
+            ),
             numbered=True,
         )
 
@@ -70,20 +63,18 @@ def update_missing_value_choice(request: SynthesisRequest) -> SynthesisRequest:
             num_choice = "most_frequent"
 
         request.missing_values.impute.method = "SimpleImputer"
-        request.missing_values.threshold = None
         request.missing_values.impute.categorical_strategy = cat_choice
         request.missing_values.impute.numerical_strategy = num_choice
 
     elif choice == "auto":
-        request.missing_values.threshold = None
         request.missing_values.impute = ImputationConfig()
 
     return request
 
 
 def update_missing_value_choice_ui(request: SynthesisRequest) -> SynthesisRequest:
-    """Update missing value handling choice in the case that either the remove all or
-    threshold setting for null values is too harsh (UI).
+    """Update missing value handling choice in the case that remove all setting for null values is
+    too harsh (UI).
 
     Args:
         request (SynthesisRequest): User preferences for data synthesis.
@@ -94,7 +85,7 @@ def update_missing_value_choice_ui(request: SynthesisRequest) -> SynthesisReques
     st.write("Please select another method to handle missing values:")
 
     choice = st.selectbox(
-        label="Update missing value handling choice",
+        label="**Update missing value handling choice**",
         options=["auto", "impute",],
         index=None,
         key="update_missing_value_handling_choice",
@@ -110,7 +101,7 @@ def update_missing_value_choice_ui(request: SynthesisRequest) -> SynthesisReques
         )
 
         cat_choice = st.selectbox(
-            label="Update missing value handling choice",
+            label="**Update missing categorical value handling choice**",
             options=get_args(CategoricalChoiceAuto.__value__), # pylint: disable=no-member
             index=None,
             format_func=format_option,
@@ -118,7 +109,7 @@ def update_missing_value_choice_ui(request: SynthesisRequest) -> SynthesisReques
         )
 
         num_choice = st.selectbox(
-            label="Update missing value handling choice",
+            label="**Update missing value handling choice**",
             options=get_args(NumericalChoiceAuto.__value__), # pylint: disable=no-member
             index=None,
             format_func=format_option,
@@ -136,13 +127,11 @@ def update_missing_value_choice_ui(request: SynthesisRequest) -> SynthesisReques
 
         request.missing_values.mode = "impute"
         request.missing_values.impute.method = "SimpleImputer"
-        request.missing_values.threshold = None
         request.missing_values.impute.categorical_strategy = cat_choice
         request.missing_values.impute.numerical_strategy = num_choice
 
     elif choice == "auto":
         request.missing_values.mode = "auto"
-        request.missing_values.threshold = None
         request.missing_values.impute = ImputationConfig()
 
     return request
@@ -168,7 +157,6 @@ def auto_update_missing_plan(
     miss.impute.method = missing_plan["imputation_method"]
     miss.impute.categorical_strategy = missing_plan["categorical_strategy"]
     miss.impute.numerical_strategy = missing_plan["numerical_strategy"]
-    miss.threshold = missing_plan["set_threshold"]
 
     return request
 
@@ -200,30 +188,35 @@ def missing_value_summary(
 # Missing value detection and handling
 # ============================================================================
 
+
+def save_categorical_fill_ui() -> None:
+    """Save the confirmed categorical fill value to Streamlit session state."""
+    st.session_state["cat_fill_value"] = st.session_state["cat_fill_input"].strip() or "Unknown"
+    st.session_state["cat_fill_confirm"] = True
+
+
 def handle_missing_values(
     train: pd.DataFrame,
     request: SynthesisRequest,
     stypes: SemanticTypes,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
 ) -> tuple[pd.DataFrame, SynthesisRequest] | None:
     """Handle missing values in a dataframe based on user defined preferences.
 
     Missing value strategies include:
     1. Remove all rows containing null values.
-    2. Remove rows exceeding a specified threshold for null values.
-    3. Imputation.
-    4. Receive a suggestion from an agent on how to handle null values.
+    2. Imputation.
+    3. Receive a suggestion from an agent on how to handle null values.
 
     Args:
         train (pd.DataFrame): The training dataframe.
         request (SynthesisRequest): User preferences for data synthesis.
         stypes (SemanticTypes): Map of column names to semantic types (e.g., categorical,
             ordinal, integer, float).
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to recommend 
-            a strategy for missing values. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a strategy for missing
+            values. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         tuple[pd.DataFrame, dict[str, Any]] | None: 
@@ -279,36 +272,7 @@ def handle_missing_values(
 
         return handle_missing_values(train, request, stypes, agent, config)
 
-    # 2. Remove all samples above a specified threshold of NA columns.
-    if mode == "threshold":# NOTE: Threshold is outdated (removed on another branch)
-        df = train # NOTE: Threshold is outdated (removed on another branch)
-        threshold_samples = df.isna().sum(axis=1) > request.missing_values.threshold
-        count = threshold_samples.sum()
-
-        print(
-            f"Warning: {count} out of {df.shape[0]} ({count/df.shape[0]*100}%) will be removed "
-            "from the dataset."
-        )
-
-        confirm = pyip.inputYesNo("\nConfirm whether this should be done.\n")
-        if confirm == "yes":
-            df = df[~threshold_samples]
-            return train, request # NOTE: Threshold is outdated (removed on another branch)
-
-        confirm = pyip.inputYesNo("\nWould you like to select a new threshold value?\n")
-        if confirm == "yes":
-            value = pyip.inputInt("\nEnter a new threshold value.\n", min=1) # TODO: Double check how I have it written
-            request.missing_values.threshold = value
-
-            return handle_missing_values(df, request, stypes, agent, config) # NOTE: Threshold is outdated (removed on another branch)
-
-        request = update_missing_value_choice(request)
-        # TODO add a limit to the threshold such that it doesn't add more
-        #  possible TODO allow for threshold changes (if found to be too harsh but want to stay with a threshold)
-
-        return handle_missing_values(df, request, stypes, agent, config) # NOTE: Threshold is outdated (removed on another branch)
-
-    # 3. Perform imputation given there are decided categorical and numerical strategies.
+    # 2. Perform imputation given there are decided categorical and numerical strategies.
     if (
         mode == "impute" and
         impute.categorical_strategy != "auto" and
@@ -378,7 +342,7 @@ def handle_missing_values(
 
         return train, request
 
-    # 4. Use the agent to suggest the missing value handling strategy.
+    # 3. Use the agent to suggest the missing value handling strategy.
     if (
         mode == "auto" or
         impute.categorical_strategy == "auto" or
@@ -423,7 +387,6 @@ def handle_missing_values(
                 "imputation_method": missing_plan.imputation_method,
                 "categorical_strategy": missing_plan.categorical_strategy, 
                 "numerical_strategy": missing_plan.numerical_strategy,
-                "set_threshold": missing_plan.set_threshold,
                 "warning": missing_plan.warning,
                 "rationale": missing_plan.rationale,
             }
@@ -432,10 +395,6 @@ def handle_missing_values(
                 "\nSuggested plan:\n"
                 f"- Mode: {updated_plan['mode']}"
             )
-
-            if updated_plan["set_threshold"] is not None:
-                print(f"- Threshold: {updated_plan['set_threshold']}")
-
 
             if updated_plan["imputation_method"] is not None:
                 print(f"- Imputation method: {updated_plan['imputation_method']}")
@@ -456,7 +415,7 @@ def handle_missing_values(
             print("\nReasoning behind the suggestion:")
             format_response(updated_plan["rationale"])
 
-            confirm = pyip.inputYesNo("\nWould you like to proceed with the suggestion?")
+            confirm = pyip.inputYesNo(prompt="\nWould you like to proceed with the suggestion?")
             if confirm == "yes":
                 # Update synthesis request with new specifications
                 request = auto_update_missing_plan(request, updated_plan)
@@ -475,33 +434,33 @@ def handle_missing_values(
         # Update synthesis request with new specifications
         request = auto_update_missing_plan(request, updated_plan)
 
-        return handle_missing_values(train, request, stypes, agent, config)
+        return handle_missing_values(
+            df=df, request=request, stypes=stypes, agent=agent, config=config,
+        )
 
 
 def handle_missing_values_ui(
     train: pd.DataFrame,
     request: SynthesisRequest,
     stypes: SemanticTypes,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
 ) -> tuple[pd.DataFrame, SynthesisRequest] | None:
     """Handle missing values in a dataframe based on user defined preferences (UI).
 
     Missing value strategies include:
     1. Remove all rows containing null values.
-    2. Remove rows exceeding a specified threshold for null values.
-    3. Imputation.
-    4. Receive a suggestion from an agent on how to handle null values.
+    2. Imputation.
+    3. Receive a suggestion from an agent on how to handle null values.
 
     Args:
         train (pd.DataFrame): The training dataframe.
         request (SynthesisRequest): User preferences for data synthesis.
         stypes (SemanticTypes): Map of column names to semantic types (e.g., categorical,
             ordinal, integer, float).
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to 
-            recommend a strategy for missing values. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a strategy for missing
+            values. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         tuple[pd.DataFrame, dict[str, Any]] | None: 
@@ -521,8 +480,8 @@ def handle_missing_values_ui(
 
     st.write(
         "#### Initial missing values detected:\n"
-        f"- **Training set:** {train.isna().sum().sum()} of {train.size} total values "
-        f"({train.isna().sum().sum() / train.size:.2%})"
+        f"- **Training set:** {train.isna().sum().sum()} samples with missing values have been detected."
+        f"  - {train.isna().sum().sum()} of {train.size} total values ({train.isna().sum().sum() / train.size:.2%})"
     )
 
     mode = request.missing_values.mode
@@ -565,7 +524,6 @@ def handle_missing_values_ui(
                     "imputation_method": missing_plan.imputation_method,
                     "categorical_strategy": missing_plan.categorical_strategy, 
                     "numerical_strategy": missing_plan.numerical_strategy,
-                    "set_threshold": missing_plan.set_threshold,
                     "warning": missing_plan.warning,
                     "rationale": missing_plan.rationale,
                 }
@@ -585,35 +543,38 @@ def handle_missing_values_ui(
             key="missing_handling_info",
         )
 
-        st.write(
-            "#### Suggested plan:\n"
-            f"- **Mode:** {updated_plan['mode']}"
-        )
+        st.subheader("Agent recommendation")
 
-        if updated_plan["set_threshold"] is not None:
-            st.write(f"- **Threshold:** {updated_plan['set_threshold']}")
-
-        if updated_plan["imputation_method"] is not None:
-            st.write(f"- **Imputation method:** {updated_plan['imputation_method']}")
-
-        if updated_plan["categorical_strategy"] is not None:
+        with st.container(border=True):
             st.write(
-                "  - **Categorical strategy:** "
-                f"{format_option(updated_plan['categorical_strategy'])}"
+                "#### Suggested plan:\n"
+                f"- **Mode:** {updated_plan['mode']}"
             )
 
-        if updated_plan["numerical_strategy"]:
+            if updated_plan["imputation_method"] is not None:
+                st.write(f"- **Imputation method:** {updated_plan['imputation_method']}")
+
+            if updated_plan["categorical_strategy"] is not None:
+                st.write(
+                    "    - **Categorical strategy:** "
+                    f"{format_option(updated_plan['categorical_strategy'])}"
+                )
+
+            if updated_plan["numerical_strategy"]:
+                st.write(
+                    "    - **Numerical strategy:** "
+                    f"{format_option(updated_plan['numerical_strategy'])}"
+                )
+
+            if len(updated_plan["warning"]) > 0:
+                st.warning(f"**Warning:** {updated_plan['warning'][0]}")
+
+            st.divider()
+
             st.write(
-                f"  - **Numerical strategy:** {format_option(updated_plan['numerical_strategy'])}"
+                "#### Rationale:\n"
+                f"{updated_plan["rationale"]}"
             )
-
-        if len(updated_plan["warning"]) > 0:
-            st.warning(f"- **Warning:** {updated_plan['warning'][0]}")
-
-        st.write(
-            "#### Rationale behind the suggestion:\n"
-            f"{updated_plan["rationale"]}"
-        )
 
         if st.session_state.get("missing_handling_complete", False):
             st.info("⇨ Missing value handling plan has been approved.")
@@ -625,7 +586,7 @@ def handle_missing_values_ui(
                 st.session_state.missing_check_version = 0
 
             confirm = st.selectbox(
-                label="Would you like to proceed with the suggestion?",
+                label="**Would you like to proceed with the suggestion?**",
                 options=["yes", "no"],
                 index=None,
                 key=f"missing_handling_check_suggestion_{st.session_state.missing_check_version}",
@@ -669,7 +630,6 @@ def handle_missing_values_ui(
                         "imputation_method": missing_plan.imputation_method,
                         "categorical_strategy": missing_plan.categorical_strategy, 
                         "numerical_strategy": missing_plan.numerical_strategy,
-                        "set_threshold": missing_plan.set_threshold,
                         "warning": missing_plan.warning,
                         "rationale": missing_plan.rationale,
                     }
@@ -697,7 +657,7 @@ def handle_missing_values_ui(
         )
 
         confirm = st.selectbox(
-            label="Confirm whether this should be done:",
+            label="**Confirm whether this should be done:**",
             options=["yes", "no"],
             index=None,
         )
@@ -739,28 +699,37 @@ def handle_missing_values_ui(
 
         st.divider()
 
-        st.write("#### Review of missing value handling results:")
-
         # Categorical value imputation
         cat_strategy = request.missing_values.impute.categorical_strategy
         if cat_cols:
             train_cat = train[cat_cols].astype("object").where(train[cat_cols].notna(), np.nan)
 
             if cat_strategy == "constant":
-                st.write(
-                    "\nEnter the fill value that missing values should have. Fill values "
-                    "must be strings.\nPress enter if you would like to stay with the "
-                    "default ('Unknown'):"
-                )
+                if "cat_fill_value" not in st.session_state:
+                    st.write(
+                        "\nEnter the fill value that missing values should have. Fill values "
+                        "must be strings.\nPress enter if you would like to stay with the "
+                        'default ("Unknown"):'
+                    )
 
-                fill_value = st.text_input("fill_value")
+                    with st.form("categorical_fill_form"):
+                        custom_value = st.text_input(
+                            label="**Fill value**", placeholder="Default: Unknown",
+                        )
+                        submitted = st.form_submit_button("Confirm")
 
-                if fill_value == "":
-                    fill_value = "Unknown"
+                    if not submitted:
+                        st.stop()
+
+                    st.session_state["cat_fill_value"] = custom_value or "Unknown"
+
+                fill_value = st.session_state["cat_fill_value"]
 
                 cat_imputer = SimpleImputer(strategy=str(cat_strategy), fill_value=fill_value)
 
-                st.write(f"Missing values filled with '{fill_value}'")
+                st.info(f'⇨ Missing values filled with "{fill_value}"')
+
+                st.divider()
 
             else:
                 cat_imputer = SimpleImputer(strategy=str(cat_strategy))
@@ -769,6 +738,13 @@ def handle_missing_values_ui(
                 cat_imputer.fit_transform(train_cat),
                 columns=cat_cols,
                 index=train.index,
+            )
+
+            st.write("#### Review of missing value handling results:")
+
+            st.write(
+                f"- There are {train[cat_cols].isna().sum().sum()} remaining null values"
+                " in the categorical columns."
             )
 
         # Numerical value imputation

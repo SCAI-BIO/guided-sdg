@@ -5,6 +5,8 @@ authors = [
     { name = "Annette Lewis", email = "annette.lewis@scai.fraunhofer.de" }
 ]
 requires-python = ">=3.13"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 dependencies = [
     "langchain[openai]>=1.2.17",
     "langchain-core>=1.3.3",
@@ -29,6 +31,13 @@ dependencies = [
     "st-styled>=0.5.1",
     "numpy==1.26.4",
     "langchain-ollama>=1.1.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
 ]
 
 [build-system]

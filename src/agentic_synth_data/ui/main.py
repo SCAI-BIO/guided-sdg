@@ -13,7 +13,7 @@ LOGO_PATH = Path("/src/agentic_synth_data/images/icon.jpg")
 
 load_dotenv()
 
-about_msg = (
+ABOUT_MSG = (
     "GuidedSDG is an agentic decision-support workflow for Synthetic Data Generation (SDG). A "
     "Large Language Model (LLM) agent assists users in preparing datasets, selecting suitable "
     "generators, and evaluating synthetic data based on the characteristics of the original "
@@ -28,7 +28,7 @@ st.set_page_config(
     menu_items={
         "Get Help": "https://github.com/SCAI-BIO/agentic-synth-data/tree/feat29/user-interface",
         "Report a bug": "https://github.com/SCAI-BIO/agentic-synth-data/issues",
-        "About": about_msg,
+        "About": ABOUT_MSG,
     },
 )
 
