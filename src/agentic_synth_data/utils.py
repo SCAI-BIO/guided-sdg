@@ -1,7 +1,8 @@
 from io import BytesIO
 import os
+from shutil import which
 import textwrap
-from typing import Any, Literal, Optional, TypeVar, overload
+from typing import Any, Literal, TypeVar, overload
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -30,6 +31,24 @@ OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", PROJECT_ROOT / "output"))
 
 # Base URL of the synthetic-data-release sidecar service.
 SDR_URL = os.environ.get("SDR_URL", "http://localhost:8000")
+
+
+def detect_container_runtime() -> str:
+    """Detect an available container runtime, prioritizing Podman.
+
+    Returns:
+        str: Name of the available container runtime.
+
+    Raises:
+        RuntimeError: If neither Podman nor Docker is available.
+    """
+    for runtime in ("podman", "docker"):
+        if which(runtime) is not None:
+            return runtime
+
+    raise RuntimeError(
+        "No supported container runtime found. Please install either Podman or Docker."
+    )
 
 
 # ============================================================================
@@ -72,14 +91,13 @@ def comma_sep(item_list: list) -> str:
     Args:
         item_list (list): list of items.
     """
-    n = len(item_list)
-    if n == 2:
+    if len(item_list) == 1:
+        return item_list[0]
+
+    if len(item_list) == 2:
         return " and ".join(item_list)
 
-    remaining = item_list[: n - 1]
-    last_item = item_list[-1]
-
-    return ", ".join(remaining) + ", and " + last_item
+    return ", ".join(item_list[:-1]) + ", and " + item_list[-1]
 
 
 def format_option(value: str) -> str:
@@ -342,7 +360,7 @@ def display_downloads_ui(version_id: int) -> None:
     version = st.session_state.revision_history.get(version_id)
 
     if version is None:
-        st.warning(f"Version {version_id} was not found.")
+        st.warning(f"**Warning:** Version {version_id} was not found.")
         return
 
     data_name = Path(version.data_path).stem
@@ -423,7 +441,7 @@ def display_delta_caption(previous_value: float | None) -> None:
 def parse_json(
     plan: str,
     model_cls: type[T],
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     root: bool = False,
     ui: bool = False,
@@ -433,7 +451,7 @@ def parse_json(
     Args:
         plan (str): The agent output.
         model_cls (type[T]): Pydantic model class used to validate JSON response.
-        agent (Optional[CompiledStateGraph]): LangGraph agent.
+        agent (CompiledStateGraph): LangGraph agent.
         config (RunnableConfig): Configuration passed to the agent during invocation.
         root (bool, optional): Whether to return the root value (only necessary for 
             `semantic_type_handling()`). Defaults to False.
@@ -497,7 +515,7 @@ def extract_output(raw_message: dict) -> str:
 def invoke_agent(
     prompt: str,
     model_cls: type[T],
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     root: Literal[False] = False,
     ui: bool = False,
@@ -508,7 +526,7 @@ def invoke_agent(
 def invoke_agent(
     prompt: str,
     model_cls: type[T],
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     root: Literal[True],
     ui: bool = False,
@@ -518,7 +536,7 @@ def invoke_agent(
 def invoke_agent(
     prompt: str,
     model_cls: type[T],
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     root: bool = False,
     ui: bool = False,
@@ -528,7 +546,7 @@ def invoke_agent(
     Args:
         prompt (str): Message sent to the agent.
         model_cls (type[T]): Pydantic model class used to validate JSON response.
-        agent (Optional[CompiledStateGraph]): LangGraph agent.
+        agent (CompiledStateGraph): LangGraph agent.
         config (RunnableConfig): Configuration passed to the agent during invocation.
         root (bool): Whether to return the root value (only necessary for 
             `semantic_type_handling()`). Defaults to False.

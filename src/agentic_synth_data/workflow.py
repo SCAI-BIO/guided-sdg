@@ -37,7 +37,7 @@ from agentic_synth_data.generation.strategies.factory import get_generator_strat
 from agentic_synth_data.generation.selection import select_generator, \
     select_generator_ui, generator_profile, generator_profile_ui
 from agentic_synth_data.utils import DATA_DIR, OUTPUT_DIR, df_formatter_st, \
-    format_response, output_default_parameters, comma_sep
+    format_response, output_default_parameters, comma_sep, detect_container_runtime
 
 
 class DataGen:
@@ -88,6 +88,8 @@ class DataGen:
         # TODO: record paths in report only (no need for additional attributes if already recorded)
         self.prepared_path: Path | None = None # What is input into the tool (either with or without missing value handling)
         self.synthetic_path: Path | None = None
+
+        self.container_runtime = detect_container_runtime()
 
         # Agent configuration
         self.model: BaseChatModel = create_model(
@@ -190,7 +192,9 @@ class DataGen:
             df=self.dtype_handled_df, agent=self.agent, config=self.config
         )
 
-        self.train_df, self.test_df = train_test_split(self.dtype_handled_df, test_size=0.2)
+        self.selected_df = self.dtype_handled_df.copy()
+
+        self.train_df, self.test_df = train_test_split(self.selected_df, test_size=0.2)
         print("\n🠊 Created train/test split")
         return self.train_df
 
@@ -202,9 +206,9 @@ class DataGen:
         """
         # Initial check for missing value markers (can affect dtypes)
         st.subheader("Normalize missing values")
-        st.write(
-            "**Look for any missing value markers that should be encoded as null values within "
-            "the dataset prior to analysis.**"
+        st.caption(
+            "Look for any missing value markers that should be encoded as null values within "
+            "the dataset prior to analysis."
         )
         source_df = self.source_df.copy()
         missing_report = missing_value_precheck_ui(source_df)
@@ -228,46 +232,52 @@ class DataGen:
         st.divider()
 
         st.subheader("Handle data types")
-        st.write(
-            "Automatically detect the majority Python data types present for each variable "
-            "in the dataframe."
-        )
-        dtype_result = handle_dtypes_ui(norm_df)
 
-        if dtype_result is None:
-            st.stop()
+        with st.container(border=True):
+            st.write(
+                "#### Python data types\n"
+                "Automatically detect the majority Python data types present for each variable "
+                "in the dataframe."
+            )
 
-        self.dtype_handled_df, self.report.prep.dtypes = dtype_result
+            dtype_result = handle_dtypes_ui(norm_df)
 
-        st.divider()
+            if dtype_result is None:
+                st.stop()
 
-        st.subheader("Handle semantic types")
-        st.write(
-            "Have the agent determine the semantic meaning of each variable based on "
-            "information found in the dataset."
-        )
+            self.dtype_handled_df, self.report.prep.dtypes = dtype_result
 
-        self.report.prep.stypes = handle_semantic_types_ui(
-            df=self.dtype_handled_df, agent=self.agent, config=self.config,
-        )
+            st.divider()
 
-        st.divider()
+            st.write(
+                "#### Semantic data types\n"
+                "Have the agent determine the semantic meaning of each variable based on "
+                "information found in the dataset."
+            )
 
-        st.subheader("Final data types present in each column")
+            self.report.prep.stypes = handle_semantic_types_ui(
+                df=self.dtype_handled_df, agent=self.agent, config=self.config,
+            )
 
-        final_dtypes = pd.DataFrame({
-            "Feature": self.report.prep.stypes.keys(),
-            "Data type": [self.report.prep.dtypes[col] for col in self.report.prep.stypes.keys()],
-            "Semantic type": self.report.prep.stypes.values(),
-        })
+            st.divider()
 
-        df_formatter_st(final_dtypes)
+            st.write("#### Final data types present in each column")
+
+            final_dtypes = pd.DataFrame({
+                "Feature": self.report.prep.stypes.keys(),
+                "Data type": [
+                    self.report.prep.dtypes[col] for col in self.report.prep.stypes.keys()
+                ],
+                "Semantic type": self.report.prep.stypes.values(),
+            })
+
+            df_formatter_st(final_dtypes)
 
         st.divider()
         # Granted, this deviates from CLI...
         # TODO: include CLI implementation of this
         # TODO: also must consider when missing value handling is applied.
-        st.subheader("Covariate exclusion")
+        st.subheader("Feature exclusion")
 
         st.write(
             "Select the features that should be retained for synthetic data generation. "
@@ -277,14 +287,14 @@ class DataGen:
         cols = self.dtype_handled_df.columns.tolist()
 
         selected_cols = st.multiselect(
-            label="**Select features:**",
+            label="**Select features**",
             options=cols,
             default=cols,
             key="selected_covariates",
         )
 
         if not selected_cols:
-            st.warning("Select at least one column.")
+            st.warning("**Warning:** Select at least one column.")
             st.stop()
 
         st.write(
@@ -555,23 +565,31 @@ class DataGen:
             else:
                 sample_size = len(self.source_df)
 
-            with st.status(f"Generating data with {generator}...", expanded=True) as status:
-                output = StreamlitOutput()
+            placeholder = st.empty()
 
-                with redirect_stdout(output):
-                    self.synthetic_path, self.synthetic_df = strategy._run(
-                        n_samples=sample_size,
-                        prep_path=self.prepared_path,
-                        parameters=self.request.generator.parameters,
-                        version_id=self.version_id,
-                    )
+            with placeholder.container():
+                with st.expander(
+                    f"Generating data with {generator}...", expanded=True, icon="spinner",
+                ):
+                    output = StreamlitOutput()
 
-                status.update(
-                    label=f"Synthetic generation completed with {generator} (click to view " \
-                        "terminal outputs).",
-                    state="complete",
+                    with redirect_stdout(output):
+                        self.synthetic_path, self.synthetic_df = strategy._run(
+                            n_samples=sample_size,
+                            prep_path=self.prepared_path,
+                            parameters=self.request.generator.parameters,
+                            version_id=self.version_id,
+                        )
+
+            with placeholder.container():
+                with st.expander(
+                    label=(
+                        ":material/check_circle: Synthetic data successfully generated with "
+                        f"{generator}. Click to view generation logs."
+                    ),
                     expanded=False,
-                )
+                ):
+                    st.code(output.buffer)
 
             st.session_state.synthetic_path = self.synthetic_path
             st.session_state.synthetic_df = self.synthetic_df
@@ -582,10 +600,12 @@ class DataGen:
             self.report.gen.params = self.request.generator.parameters
 
         df_formatter_st(self.synthetic_df.copy().head())
+
         st.caption(
             "**Note:** Only the first five rows of the synthetic dataset are displayed on this "
             "page."
         )
+
         return self.request, self.synthetic_path, self.synthetic_df
 
 
@@ -717,7 +737,9 @@ class DataGen:
                 real=real, synth=synth, version_id=self.version_id,
             )
 
-        display_plots_ui(plot_paths=self.report.evaluate.plots, version_id=self.version_id,)
+        display_plots_ui(
+            plot_paths=self.report.evaluate.plots, version_id=self.version_id, real=real, synth=synth,
+        )
 
         st.divider()
 
@@ -1034,6 +1056,7 @@ class DataGen:
             else:
                 self.request.missing_values.impute = ImputationConfig()
 
+
     def _rerun_selection(self, update_plan: dict) -> pd.DataFrame:
         """Apply approved generator revision and rerun dependent workflow steps."""
         if "update_mech" in update_plan:
@@ -1080,7 +1103,10 @@ class DataGen:
                 )
 
             if "update_params" in update_plan:
-                st.write(f"**New parameter configuration:** {update_plan['update_params']}")
+                st.write("**New parameter configuration:**")
+
+                for key, value in update_plan['update_params'].items():
+                    st.write(f"- **{key}:** {value}")
 
             if "update_missing" in update_plan:
                 st.write(
@@ -1127,7 +1153,10 @@ class DataGen:
                 st.write(f"**Reason:** {option['reason']}")
 
             if "update_params" in updates:
-                st.write(f"**Updated parameters:** {updates['update_params']}")
+                st.write("**Updated parameters:**")
+
+                for key, value in updates['update_params'].items():
+                    st.write(f"- **{key}:** {value}")
 
             if "update_missing" in updates:
                 option = updates["update_missing"]
@@ -1180,7 +1209,12 @@ class DataGen:
 
         st.subheader("Evaluation plots")
 
-        display_plots_ui(plot_paths=self.report.evaluate.plots,version_id=self.version_id,)
+        display_plots_ui(
+            plot_paths=self.report.evaluate.plots,
+            version_id=self.version_id,
+            real=self.train_df.copy(),
+            synth=self.synthetic_df.copy(),
+        )
 
         st.divider()
 

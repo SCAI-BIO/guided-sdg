@@ -1,5 +1,6 @@
 import streamlit as st
 
+from agentic_synth_data.evaluation.assessment import display_agent_evaluation_ui
 from agentic_synth_data.revision import version_tabs_ui
 from agentic_synth_data.utils import display_workflow_progress, page_navigation
 from agentic_synth_data.evaluation.syndat_metrics import display_metrics_ui
@@ -36,6 +37,7 @@ with st.expander(
     "Click to review fidelity, utility, and privacy metrics from the initial version."
 ):
     col1, col2 = st.columns(2)
+
     with col1:
         display_metrics_ui(metrics=initial.report.evaluate.syndat,)
 
@@ -45,6 +47,10 @@ with st.expander(
             description=ANONYMETER_METRIC_DESCRIPTION,
             key_prefix="initial_review",
         )
+
+    st.divider()
+
+    display_agent_evaluation_ui(agent_decision=initial.agent_decision)
 
 pending_tab = st.session_state.pop("pending_active_revision_tab", None)
 

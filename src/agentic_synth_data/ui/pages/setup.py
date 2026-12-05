@@ -74,9 +74,9 @@ with col1:
 
     if env_provider and env_provider not in providers:
         st.warning(
-            f"The provider '{env_provider}' configured in .env is not supported by the Streamlit "
-            "interface. Please select a supported provider.\nSupported providers: "
-            f"{comma_sep(providers)}"
+            f"**Warning:** The provider '{env_provider}' configured in .env is not supported by "
+            "the Streamlit interface. Please select a supported provider.\n"
+            f"Supported providers: {comma_sep(providers)}"
         )
 
     provider = st.selectbox(
@@ -134,14 +134,13 @@ with col2:
         label="**Data source**",
         options=["Upload CSV", "Titanic demo"],
         horizontal=True,
-        #label_visibility="hidden",
     )
 
     file = None
 
     if data_source == "Upload CSV":
         file = st.file_uploader(
-            "**Load a dataset**",
+            label="**Load a dataset**",
             type=["csv"],
             help="Maximum file size: 200 MB.",
         )
@@ -186,16 +185,21 @@ if start:
 
     file_name = data_path.name
 
-    with st.spinner("Checking model connection..."):
-        gen = DataGen(
-            data_path,
-            model_id=model_id,
-            provider=provider,
-            api_key=api_key,
-            base_url=base_url,
-        )
+    _, col2, _ = st.columns(3)
 
-        connected, message = check_model_connection(gen.model)
+    with col2:
+        st.space("small")
+
+        with st.spinner("Checking model connection..."):
+            gen = DataGen(
+                data_path,
+                model_id=model_id,
+                provider=provider,
+                api_key=api_key,
+                base_url=base_url,
+            )
+
+            connected, message = check_model_connection(gen.model)
 
     if not connected:
         st.error(message)

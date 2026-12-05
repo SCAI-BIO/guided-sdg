@@ -1,6 +1,6 @@
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from typing import Optional
+import re
 
 from anonymeter.evaluators import InferenceEvaluator, LinkabilityEvaluator, SinglingOutEvaluator
 from langchain_core.runnables import RunnableConfig
@@ -132,8 +132,8 @@ def calculate_attack_metrics(
     synth: pd.DataFrame,
     stypes: SemanticTypes,
     dtypes: dict[str, str],
-    agent: Optional[CompiledStateGraph] | None = None,
-    config: RunnableConfig | None = None,
+    agent: CompiledStateGraph,
+    config: RunnableConfig,
 ) -> AttackMetrics:
     """Calculate Anonymeter metrics with agent assistance for column selection.
     
@@ -143,10 +143,9 @@ def calculate_attack_metrics(
         synth (pd.DataFrame): Synthetically generated dataset.
         stypes (SemanticTypes): Semantic types assigned to each column.
         dtypes (dict[str, str]): Python storage dtypes for each column.
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to select
-            variables privacy metric calculation. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to select variables privacy metric
+            calculation. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         AttackMetrics: Anonymeter privacy metric output (e.g., singling out, linkability, and 
@@ -171,8 +170,7 @@ def calculate_attack_metrics(
     write_attack_metric(metric_name="Singling out", metric=so_risk,)
 
     # Select columns for inference and linkability risk:
-    print("\nAgent is selecting columns for the following privacy metrics to be assessed:" \
-        "\n- Inference risk\n- Linkability risk")
+    print("\nAgent is selecting columns to calculate metrics...")
 
     # TODO: add agent column selection caching to verify only saved once
     cols = invoke_agent(
@@ -236,8 +234,8 @@ def calculate_attack_metrics_ui(
     dtypes: dict[str, str],
     key_prefix: str,
     prev_metrics: AttackMetrics | None = None,
-    agent: Optional[CompiledStateGraph] | None = None,
-    config: RunnableConfig | None = None,
+    agent: CompiledStateGraph | None = None,
+    config: RunnableConfig  | None = None,
 ) -> AttackMetrics:
     """Calculate Anonymeter metrics with agent assistance for column selection (UI).
 
@@ -247,10 +245,10 @@ def calculate_attack_metrics_ui(
         synth (pd.DataFrame): Synthetically generated dataset.
         stypes (SemanticTypes): Semantic types assigned to each column.
         dtypes (dict[str, str]): Python storage dtypes for each column.
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to select
-            variables privacy metric calculation. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph | None): LangGraph agent used to select variables privacy metric
+            calculation. Defaults to None.
+        config (RunnableConfig | None = None): Configuration passed to the agent during invocation.
+            Defaults to None.
 
     Returns:
         AttackMetrics: Anonymeter privacy metric output (e.g., singling out, linkability, and 
@@ -476,6 +474,23 @@ def anonymize_paths(message: str | None) -> str | None:
     return message.replace(str(home), str(replacement))
 
 
+def round_output_floats(text: str, decimals: int = 3) -> str:
+    """Round floating point numbers in a captured output.
+
+    Args:
+        text (str): Text from captured output
+        decimals (int, optional): Number of decimals. Defaults to 3.
+
+    Returns:
+        str: The captured output with rounded floats.
+    """
+    return re.sub(
+        r"-?\d+\.\d+(?:[eE][+-]?\d+)?",
+        lambda match: f"{float(match.group()):.{decimals}f}",
+        text,
+    )
+
+
 def show_anonymeter_warning_ui(output: str) -> None:
     """Show Anonymeter UserWarning initially and add an expandable box to allow for more information
     to be visible (UI).
@@ -486,9 +501,11 @@ def show_anonymeter_warning_ui(output: str) -> None:
     start = output.find("UserWarning:")
 
     if start != -1:
-        warning_summary = output[start:].replace("UserWarning", "**UserWarning**")
+        warning_summary = output[start:].replace(
+            "UserWarning:", ":orange-background[:orange[:material/error: **UserWarning:**]]"
+        )
 
-        with st.expander(warning_summary):
+        with st.expander(round_output_floats(warning_summary)):
             st.warning(output)
 
 
