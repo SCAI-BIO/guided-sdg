@@ -9,7 +9,6 @@ from langchain.chat_models import BaseChatModel
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
-from sklearn.model_selection import train_test_split
 
 from agentic_synth_data.evaluation.assessment import display_agent_evaluation_ui, \
     evaluation, evaluation_ui, evaluation_review_ui, evaluation_review
@@ -37,8 +36,8 @@ from agentic_synth_data.ui.helpers import StreamlitOutput
 from agentic_synth_data.generation.strategies.factory import get_generator_strategy
 from agentic_synth_data.generation.selection import select_generator, \
     select_generator_ui, generator_profile, generator_profile_ui
-from agentic_synth_data.utils import DATA_DIR, OUTPUT_DIR, df_formatter_st, \
-    step, detect_container_runtime
+from agentic_synth_data.utils import DATA_DIR, OUTPUT_DIR, comma_sep, df_formatter_st, format_response, \
+    output_default_parameters, step, detect_container_runtime
 
 
 class DataGen:
@@ -254,12 +253,6 @@ class DataGen:
 
         # ii. Handle dtypes (both categories)
         st.subheader("Handle data types")
-        st.write(
-            "Automatically detect the majority Python data types present for each variable "
-            "in the dataframe."
-        )
-
-        dtype_result = handle_dtypes_ui(df=self.source.copy())
 
         with st.container(border=True):
             st.write(
@@ -268,42 +261,38 @@ class DataGen:
                 "in the dataframe."
             )
 
-        dtype_handled_df, self.report.prep.dtypes = dtype_result
+            dtype_result = handle_dtypes_ui(df=self.source.copy())
 
             if dtype_result is None:
                 st.stop()
 
-            self.dtype_handled_df, self.report.prep.dtypes = dtype_result
+            dtype_handled_df, self.report.prep.dtypes = dtype_result
 
-        self.report.prep.stypes = handle_semantic_types_ui(
-            df=dtype_handled_df, agent=self.agent, config=self.config,
-        )
+            st.divider()
 
-        st.divider()
+            st.write(
+                "#### Semantic data types\n"
+                "Have the agent determine the semantic meaning of each variable based on "
+                "information found in the dataset."
+            )
 
-        st.write(
-            "#### Semantic data types\n"
-            "Have the agent determine the semantic meaning of each variable based on "
-            "information found in the dataset."
-        )
+            self.report.prep.stypes = handle_semantic_types_ui(
+                df=dtype_handled_df, agent=self.agent, config=self.config,
+            )
 
-        self.report.prep.stypes = handle_semantic_types_ui(
-            df=self.dtype_handled_df, agent=self.agent, config=self.config,
-        )
+            st.divider()
 
-        st.divider()
+            st.write("#### Final data types present in each column")
 
-        st.write("#### Final data types present in each column")
+            final_dtypes = pd.DataFrame({
+                "Feature": self.report.prep.stypes.keys(),
+                "Data type": [
+                    self.report.prep.dtypes[col] for col in self.report.prep.stypes.keys()
+                ],
+                "Semantic type": self.report.prep.stypes.values(),
+            })
 
-        final_dtypes = pd.DataFrame({
-            "Feature": self.report.prep.stypes.keys(),
-            "Data type": [
-                self.report.prep.dtypes[col] for col in self.report.prep.stypes.keys()
-            ],
-            "Semantic type": self.report.prep.stypes.values(),
-        })
-
-        df_formatter_st(final_dtypes)
+            df_formatter_st(final_dtypes)
 
         st.divider()
 
@@ -599,7 +588,7 @@ class DataGen:
                     output = StreamlitOutput()
 
                     with redirect_stdout(output):
-                        self.synthetic_path, self.synthetic_df = strategy._run(
+                        self.synthetic_path, self.synthetic = strategy._run(
                             n_samples=sample_size,
                             prep_path=self.prepared_path,
                             parameters=self.request.generator.parameters,
@@ -768,7 +757,10 @@ class DataGen:
             )
 
         display_plots_ui(
-            plot_paths=self.report.evaluate.plots, version_id=self.version_id, real=real, synth=synth,
+            plot_paths=self.report.evaluate.plots,
+            version_id=self.version_id,
+            real=real_syndat,
+            synth=synth_syndat,
         )
 
         st.divider()
@@ -1221,8 +1213,8 @@ class DataGen:
         display_plots_ui(
             plot_paths=self.report.evaluate.plots,
             version_id=self.version_id,
-            real=self.train_df.copy(),
-            synth=self.synthetic_df.copy(),
+            real=self.train.copy(),
+            synth=self.synthetic.copy(),
         )
 
         st.divider()

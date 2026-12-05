@@ -480,8 +480,10 @@ def handle_missing_values_ui(
 
     st.write(
         "#### Initial missing values detected:\n"
-        f"- **Training set:** {train.isna().sum().sum()} samples with missing values have been detected."
-        f"  - {train.isna().sum().sum()} of {train.size} total values ({train.isna().sum().sum() / train.size:.2%})"
+        f"- **Training set:** {train.isna().sum().sum()} samples with missing values have been "
+        "detected.\n"
+        f"  - {train.isna().sum().sum()} of {train.size} total values "
+        f"({train.isna().sum().sum() / train.size:.2%})"
     )
 
     mode = request.missing_values.mode
