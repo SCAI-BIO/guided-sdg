@@ -100,6 +100,8 @@ def revision_message(
     - PATEGAN
     - BayesianNet
     - PrivBayes
+    - STaSy_r4r
+    - STaSy_original
     - TVAE
     - GaussianCopula
 

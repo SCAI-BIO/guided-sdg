@@ -61,6 +61,8 @@ def generator_selection_message(
     - CTGAN_r4r
     - CTGAN_sdr
     - CTGAN_sdv
+    - STaSy_r4r
+    - STaSy_original
     - TVAE
     - GaussianCopula
     - BayesianNet

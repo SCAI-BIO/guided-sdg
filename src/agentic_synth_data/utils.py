@@ -55,8 +55,9 @@ type GeneratorName = Literal[
     "PrivBayes",
     "TVAE",
     "GaussianCopula",
-    "TabSyn",
-    "STaSY",
+    "TabSyn_r4r",
+    "STaSy_r4r",
+    "STaSy_original",
 ]
 
 # b: If agent-assisted selection is permitted.
@@ -70,7 +71,7 @@ type GeneratorNameAuto = Literal[
     "PrivBayes",
     "TVAE",
     "GaussianCopula",
-    "TabSyn", 
+    "TabSyn_r4r", 
     "STaSY",
 ]
 

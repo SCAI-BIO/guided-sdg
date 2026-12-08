@@ -1,4 +1,5 @@
 from agentic_synth_data.generation.strategies.base import GeneratorStrategy
+from agentic_synth_data.generation.strategies.stasy import StasyStrategy
 from agentic_synth_data.generation.strategies.synthetic_data_release import SyntheticDataReleaseStrategy
 from agentic_synth_data.generation.strategies.r4r_datasynth import Real4RegDatasynth
 from agentic_synth_data.generation.strategies.synthetic_data_vault import SyntheticDataVaultStrategy
@@ -10,7 +11,8 @@ GENERATOR_BACKENDS = {
     "PrivBayes": "synthetic_data_release",
     "BayesianNet": "synthetic_data_release",
     "CTGAN_r4r": "r4r_datasynth",
-    "STaSY": "r4r_datasynth",
+    "STaSy_r4r": "r4r_datasynth", # NOTE: Might need to fix reference
+    "STaSy_original": "official_stasy",
     "TabSyn": "r4r_datasynth",
     "CTGAN_sdv": "synthetic_data_vault",
     "TVAE": "synthetic_data_vault",
@@ -37,3 +39,6 @@ def get_generator_strategy(generator_name: str) -> GeneratorStrategy:
 
     if backend == "synthetic_data_vault":
         return SyntheticDataVaultStrategy(generator_name)
+
+    if backend == "official_stasy":
+        return StasyStrategy(generator_name)
