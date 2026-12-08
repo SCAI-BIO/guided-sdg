@@ -274,9 +274,7 @@ def handle_semantic_types_ui(
 
 
 def prepare_for_syndat(
-    real: pd.DataFrame,
-    synth: pd.DataFrame,
-    stypes: SemanticTypes,
+    real: pd.DataFrame, synth: pd.DataFrame, stypes: SemanticTypes,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Match real and synthetic dataframe columns to previously defined dtypes for compatibility 
     with Syndat.
@@ -304,7 +302,7 @@ def prepare_for_syndat(
                 df[col] = df[col].astype("string").astype("object")
                 df[col] = df[col].where(df[col].notna(), np.nan)
 
-        elif stype == ["Integer", "Float",]:
+        elif stype in ["Integer", "Float",]:
             real[col] = pd.to_numeric(real[col], errors="coerce")
             synth[col] = pd.to_numeric(synth[col], errors="coerce")
 

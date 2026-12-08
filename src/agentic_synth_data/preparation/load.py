@@ -23,6 +23,9 @@ def load_df(data_path: str) -> pd.DataFrame:
             if df.shape[0] > 1 and df.shape[1] > 1:
                 return df
 
+        except FileNotFoundError:
+            raise
+
         except Exception:
             continue
 
