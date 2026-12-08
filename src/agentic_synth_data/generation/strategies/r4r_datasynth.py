@@ -85,10 +85,15 @@ class Real4RegDatasynth(GeneratorStrategy):
 
         synth_path.parent.mkdir(parents=True, exist_ok=True)
 
+        DATASYNTH_PYTHON = PROJECT_ROOT.parent / "r4r_datasynth" / ".venv" / "bin" / "python"
         print()
         print("-" * 25 + f"Running {self.generator_name}" + "-" * 25)
         command = dedent(f"""
-            "{PROJECT_ROOT / ".generator-envs" / "datasynth" / "bin" / "python"}" -c "
+            "{DATASYNTH_PYTHON}" -c "
+            from pathlib import Path
+            import pandas as pd
+            import yaml
+
             from datasynth.core.data_model import DataDesign
             from datasynth.generators.tabular.ctgan import CTGANGenerator
             from datasynth.generators.tabular.stasy import STaSyGenerator

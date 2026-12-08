@@ -10,10 +10,11 @@ GENERATOR_BACKENDS = {
     "PATEGAN": "synthetic_data_release",
     "PrivBayes": "synthetic_data_release",
     "BayesianNet": "synthetic_data_release",
+    "IndependentHistogram": "synthetic_data_release",
     "CTGAN_r4r": "r4r_datasynth",
-    "STaSy_r4r": "r4r_datasynth", # NOTE: Might need to fix reference
+    "STaSy_r4r": "r4r_datasynth",
     "STaSy_original": "official_stasy",
-    "TabSyn": "r4r_datasynth",
+    "TabSyn_r4r": "r4r_datasynth",
     "CTGAN_sdv": "synthetic_data_vault",
     "TVAE": "synthetic_data_vault",
     "GaussianCopula": "synthetic_data_vault",

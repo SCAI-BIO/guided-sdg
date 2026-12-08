@@ -135,7 +135,7 @@ class SyntheticDataReleaseStrategy(GeneratorStrategy):
         print("-"*25+f"Running {mechanism}"+"-"*25)
 
         # NOTE: CTGAN does not allow for parameter updates (comma separation issue)
-        param_arg = None if mechanism == "CTGAN" else parameter_value
+        param_arg = None if mechanism in ["CTGAN", "IndependentHistogram"] else parameter_value
 
         # The generator CLI expects the datapath without an extension; the
         # co-located <base>.csv and <base>.json are read by the generator.
