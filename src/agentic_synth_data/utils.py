@@ -55,7 +55,7 @@ type GeneratorName = Literal[
     "PrivBayes",
     "TVAE",
     "GaussianCopula",
-    "TabSyn",
+    "TabSyn_r4r",
     "STaSy_r4r",
     "STaSy_original",
 ]
@@ -71,7 +71,7 @@ type GeneratorNameAuto = Literal[
     "PrivBayes",
     "TVAE",
     "GaussianCopula",
-    "TabSyn", 
+    "TabSyn_r4r", 
     "STaSY",
 ]
 

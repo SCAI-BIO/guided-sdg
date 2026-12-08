@@ -77,6 +77,12 @@ class Real4RegDatasynth(GeneratorStrategy):
         if mechanism == "ctgan_r4r":
             mechanism = mechanism.split("_")[0]
 
+        if mechanism == "stasy_r4r":
+            mechanism = mechanism.split("_")[0]
+
+        if mechanism == "tabsyn_r4r":
+            mechanism = mechanism.split("_")[0]
+
         synth_path.parent.mkdir(parents=True, exist_ok=True)
 
         print()
