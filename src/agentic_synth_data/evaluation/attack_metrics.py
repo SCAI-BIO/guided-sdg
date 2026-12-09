@@ -502,10 +502,10 @@ def show_anonymeter_warning_ui(output: str) -> None:
 
     if start != -1:
         warning_summary = output[start:].replace(
-            "UserWarning:", ":orange-background[:orange[:material/error: **UserWarning:**]]"
+            "UserWarning", ":orange-background[:orange[:material/error: **UserWarning**]]"
         )
 
-        with st.expander(round_output_floats(warning_summary)):
+        with st.expander(warning_summary):
             st.warning(output)
 
 
