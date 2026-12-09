@@ -1,3 +1,4 @@
+from collections.abc import Hashable
 from pathlib import Path
 import pprint
 from typing import Any
@@ -26,20 +27,20 @@ class InputReport(BaseModel):
 class PrepReport(BaseModel):
     """Preparation steps and information gathered prior to generation for report."""
     missing_markers_detected: dict = Field(default_factory=dict)
-    missing_markers_replaced: dict = Field(default_factory=dict)
+    missing_markers_replaced: list[Hashable] = Field(default_factory=list)
     dtypes: dict = Field(default_factory=dict)
     stypes: dict = Field(default_factory=dict)
     split_method: str = ""
     profile: dict = Field(default_factory=dict)
-    train_missing_before: dict = Field(default_factory=dict)
-    test_missing: dict = Field(default_factory=dict)
-    train_missing_after: dict = Field(default_factory=dict)
+    train_missing_before: int | None = None
+    test_missing: int | None = None
+    train_missing_after: int | None = None
 
 
 class GenerationReport(BaseModel):
     """Information gathered from synthetic data generation for report."""
-    prep_path: str | None = None
-    synth_path: str | None = None
+    prep_path: Path | None = None
+    synth_path: Path | None = None
     synth_shape: tuple[int, int] | None = None
     params: dict[str, Any] | None = None
 
