@@ -651,7 +651,7 @@ def style_status(value: str) -> str:
     if value in ("Low", "Negligible"):
         return "background-color:#dcfce7; color:#166534; font-weight:600;"
 
-    if value == "Unreliable":
+    if value in ("Unreliable", "Failed"):
         return "background-color:#e5e7eb; color:#374151; font-weight:600;"
 
     return ""
