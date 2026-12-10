@@ -634,13 +634,13 @@ def _generate_correlation_plots(real, synth, output_dir: Path, selected: list[st
 # ============================================================================
 
 def style_status(value: str) -> str:
-    """Attribute cell status marker for Jensen-Shannon Distance (JSD) to a specific color. 
+    """Attribute cell status marker for metric color coding based on determined status. 
 
     Args:
-        value (str): JSD value.
+        value (str): Metric status.
 
     Returns:
-        str: Color specifications.
+        str: Color specifications for the given metric.
     """
     if value == "High":
         return "background-color:#fee2e2; color:#991b1b; font-weight:600;"
@@ -648,8 +648,11 @@ def style_status(value: str) -> str:
     if value == "Moderate":
         return "background-color:#fef3c7; color:#92400e; font-weight:600;"
 
-    if value == "Low":
+    if value in ("Low", "Negligible"):
         return "background-color:#dcfce7; color:#166534; font-weight:600;"
+
+    if value == "Unreliable":
+        return "background-color:#e5e7eb; color:#374151; font-weight:600;"
 
     return ""
 
