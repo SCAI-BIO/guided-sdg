@@ -725,8 +725,8 @@ def handle_missing_values_ui(
             if cat_strategy == "constant":
                 if "cat_fill_value" not in st.session_state:
                     st.write(
-                        "Enter a string to replace missing categorical values. Press Enter to "
-                        'use the default value ("Unknown").'
+                        "**Enter a string to replace missing categorical values. Press Enter to "
+                        'use the default value ("Unknown").**'
                     )
 
                     with st.form("categorical_fill_form"):

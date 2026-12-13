@@ -104,7 +104,7 @@ def _build_mechanism_params(
 
         selection = ("epsilon", 1, param_revision.eps)
 
-    if isinstance(param_revision, PrivBayesConfig) and selected_mechanism == "PrivBayes":
+    elif isinstance(param_revision, PrivBayesConfig) and selected_mechanism == "PrivBayes":
         mech_params = {
             "histogram_bins": 10, "degree": 1, "epsilon": param_revision.epsilon,
             "infer_ranges": False, "multiprocess": True, "seed": None,
@@ -241,9 +241,6 @@ def plan_update_ui(
         version_id=version_id,
     )
 
-    if update_params == PENDING:
-        st.stop()
-
     # Update missing handling
     update_missing = None
 
@@ -354,69 +351,70 @@ def generator_update_ui(
 
     st.subheader("Select a generator revision option")
 
-    st.write(f"**Current generator:** {request.generator.name}")
+    with st.container(border=True):
+        st.write(f"**Current generator:** {request.generator.name}")
 
-    if plan_key not in st.session_state:
-        with st.spinner("Agent is coming up with a generator revision options..."):
-            revision_plan = invoke_agent(
-                prompt=revision_message(
-                    request=request, report=report, agent_decision=agent_decision,
-                ),
-                model_cls=GeneratorRevisionPlan,
-                agent=agent,
-                config=config,
-                ui=True,
-            )
+        if plan_key not in st.session_state:
+            with st.spinner("Agent is coming up with a generator revision options..."):
+                revision_plan = invoke_agent(
+                    prompt=revision_message(
+                        request=request, report=report, agent_decision=agent_decision,
+                    ),
+                    model_cls=GeneratorRevisionPlan,
+                    agent=agent,
+                    config=config,
+                    ui=True,
+                )
 
-        st.session_state[plan_key] = revision_plan
+            st.session_state[plan_key] = revision_plan
 
-    else:
-        revision_plan = st.session_state[plan_key]
+        else:
+            revision_plan = st.session_state[plan_key]
 
-    info_helper_message(
-        message="The agent has finished evaluating generator options.",
-        context=(
-            "The agent evaluated the synthetic dataset based on:\n"
-            "- Your preferences.\n"
-            "- The agent's evaluation of the current results.\n"
-            "- Information gathered throughout the workflow.\n"
-            "   - Synthetic data quality and fidelity metrics.\n"
-            "   - Privacy evaluation from Anonymeter.\n"
-            "- The current generator configuration."
-        ),
-        key=f"generator_revision_info_{version_id}",
-    )
-
-    st.write("**Suggested data generator(s):**")
-
-    menu_options = {}
-
-    for option in revision_plan.options:
-        menu_options[option.generator_name] = option
-        st.write(f"- **{option.generator_name}:** {option.reason}")
-
-    choice = st.selectbox(
-        label=(
-            "**Select a generator revision option. Select cancel to retain your current "
-            "selection.**"
-        ),
-        options=list(menu_options.keys()) + ["Cancel"],
-        index=None,
-        key=f"rerun_generator_update_{version_id}",
-    )
-
-    if choice is None:
-        return PENDING
-
-    # TODO Possibly change the name to keep default (but then should show default selection...)
-    if choice == "Cancel":
-        st.session_state[choice_key] = None
-        st.info(
-            "⇨ No revision has been selected for generator choice, continuing to "
-            "missing value handling."
+        info_helper_message(
+            message="The agent has finished evaluating generator options.",
+            context=(
+                "The agent evaluated the synthetic dataset based on:\n"
+                "- Your preferences.\n"
+                "- The agent's evaluation of the current results.\n"
+                "- Information gathered throughout the workflow.\n"
+                "   - Synthetic data quality and fidelity metrics.\n"
+                "   - Privacy evaluation from Anonymeter.\n"
+                "- The current generator configuration."
+            ),
+            key=f"generator_revision_info_{version_id}",
         )
 
-        return None
+        st.write("**Suggested data generator(s):**")
+
+        menu_options = {}
+
+        for option in revision_plan.options:
+            menu_options[option.generator_name] = option
+            st.write(f"- **{option.generator_name}:** {option.reason}")
+
+        choice = st.selectbox(
+            label=(
+                "**Select a generator revision option. Select cancel to retain your current "
+                "selection.**"
+            ),
+            options=list(menu_options.keys()) + ["Cancel"],
+            index=None,
+            key=f"rerun_generator_update_{version_id}",
+        )
+
+        if choice is None:
+            return PENDING
+
+        # TODO Possibly change the name to keep default (but then should show default selection...)
+        if choice == "Cancel":
+            st.session_state[choice_key] = None
+            st.info(
+                "⇨ No revision has been selected for generator choice, continuing to "
+                "missing value handling."
+            )
+
+            return None
 
     selected_option = menu_options[choice]
     st.session_state[choice_key] = selected_option
@@ -440,7 +438,8 @@ def parameter_update(
     """
     if selected_mechanism not in CONFIG_MAP:
         print(
-            f"🠊 {selected_mechanism} can only be set to default. Default parameters retained."
+            f"🠊 Parameter revision is not supported for {selected_mechanism}. Default "
+            "parameters retained."
         )
 
         return None
@@ -495,7 +494,8 @@ def parameter_update_ui(
     """
     if selected_mechanism not in CONFIG_MAP:
         st.info(
-            f"⇨ {selected_mechanism} can only be set to default. Default parameters retained."
+            f"⇨ Parameter revision is not supported for {selected_mechanism}. Default "
+            "parameters retained."
         )
 
         return None
@@ -628,77 +628,80 @@ def missing_update_ui(
 
     plan_key = f"missing_revision_plan_{version_id}"
 
-    if plan_key not in st.session_state:
-        with st.spinner("Agent is coming up with missing value handling options..."):
-            revision_plan = invoke_agent(
-                prompt=missing_revision_message(request),
-                model_cls=MissingRevisionPlan,
-                agent=agent,
-                config=config,
-                ui=True,
-            )
+    with st.container(border=True):
+        st.write(f"**Current missing value handling:** {request.missing_values.mode}")
 
-        st.session_state[plan_key] = revision_plan
+        if plan_key not in st.session_state:
+            with st.spinner("Agent is coming up with missing value handling options..."):
+                revision_plan = invoke_agent(
+                    prompt=missing_revision_message(request),
+                    model_cls=MissingRevisionPlan,
+                    agent=agent,
+                    config=config,
+                    ui=True,
+                )
 
-    else:
-        revision_plan = st.session_state[plan_key]
+            st.session_state[plan_key] = revision_plan
 
-    st.subheader("Parameter revision")
+        else:
+            revision_plan = st.session_state[plan_key]
 
-    info_helper_message(
-        message="The agent has finished determining parameter options.",
-        context=(
-            "The agent investigated parameter choices based on:\n"
-            "- Your preferences."
-        ),
-        key=f"missing_revision_info_{version_id}",
-    )
-
-    menu_options = {}
-
-    for option in revision_plan.options:
-        label = ""
-        if option.mode == "remove":
-            st.write(f"- **{option.mode}:** {option.reason}")
-            label = newline_every_n_words(f"Mode: {option.mode} - {option.reason}", 12)
-
-        if option.mode == "impute":
-            assert option.numerical_strategy is not None
-            assert option.categorical_strategy is not None
-
-            st.write(
-                f"* **Mode:** {option.mode}, "
-                f"**Numerical strategy:** {format_option(option.numerical_strategy)}, "
-                f"**Categorical strategy:** {format_option(option.categorical_strategy)}\n"
-                f"  * **Reason:** {option.reason}"
-            )
-
-            label = (
-                f"Mode: {option.mode}, "
-                f"Numerical strategy: {format_option(option.numerical_strategy)}, "
-                f"Categorical strategy: {format_option(option.categorical_strategy)}"
-            )
-
-        menu_options[label] = option
-
-    choice = st.selectbox(
-        label="**Select a missing value revision option:**",
-        options=list(menu_options.keys()) + ["Cancel"],
-        index=None,
-    )
-
-    if choice is None:
-        return PENDING
-
-    if choice == "Cancel":
-        st.info(
-            "⇨ No revision has been selected for missing value handling. "
-            "Previously selected settings will be used."
+        info_helper_message(
+            message="The agent has finished determining missing value handling options.",
+            context=(
+                "The agent investigated missing value handling choices based on:\n"
+                "- Your preferences."
+            ),
+            key=f"missing_revision_info_{version_id}",
         )
 
-        return None
+        st.write("**Suggested missing value handling strategies**")
 
-    return menu_options[choice]
+        menu_options = {}
+
+        for option in revision_plan.options:
+            label = ""
+            if option.mode == "remove":
+                st.write(f"- **{option.mode}:** {option.reason}")
+                label = newline_every_n_words(f"Mode: {option.mode} - {option.reason}", 12)
+
+            if option.mode == "impute":
+                assert option.numerical_strategy is not None
+                assert option.categorical_strategy is not None
+
+                st.write(
+                    f"* **Mode:** {option.mode}, "
+                    f"**Numerical strategy:** {format_option(option.numerical_strategy)}, "
+                    f"**Categorical strategy:** {format_option(option.categorical_strategy)}\n"
+                    f"  * **Reason:** {option.reason}"
+                )
+
+                label = (
+                    f"Mode: {option.mode}, "
+                    f"Numerical strategy: {format_option(option.numerical_strategy)}, "
+                    f"Categorical strategy: {format_option(option.categorical_strategy)}"
+                )
+
+            menu_options[label] = option
+
+        choice = st.selectbox(
+            label="**Select a missing value revision option:**",
+            options=list(menu_options.keys()) + ["Cancel"],
+            index=None,
+        )
+
+        if choice is None:
+            return PENDING
+
+        if choice == "Cancel":
+            st.info(
+                "⇨ No revision has been selected for missing value handling. "
+                "Previously selected settings will be used."
+            )
+
+            return None
+
+        return menu_options[choice]
 
 
 def version_tabs_ui(

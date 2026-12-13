@@ -82,6 +82,7 @@ class DataGen:
         # Workflow decisions and metadata
         self.request: SynthesisRequest | None = None
         self.agent_decision: AgentEval | None = None
+        self.generator_logs: str = ""
 
         # Workflow report
         self.report: Report = Report()
@@ -438,6 +439,7 @@ class DataGen:
         # Set back to default
         if self.request.missing_values.mode == "impute":
             self.request.missing_values.impute = ImputationConfig()
+
             # Reset missing value configuration
             if self.request.missing_values.mode == "impute":
                 self.request.missing_values.impute = ImputationConfig()
@@ -487,9 +489,6 @@ class DataGen:
             # Reset missing value configuration
             if self.request.missing_values.mode == "impute":
                 self.request.missing_values.impute = ImputationConfig()
-
-            elif self.request.missing_values.impute == "threshold":
-                self.request.missing_values.threshold = None
 
             self.request.missing_values.mode = None
 
@@ -627,6 +626,8 @@ class DataGen:
         if parameters is None:
             raise ValueError("Generator parameters have not been configured.")
 
+        placeholder = st.empty()
+
         if st.session_state.get(f"generation_complete_{self.version_id}", False):
             self.synthetic_path = st.session_state.synthetic_path
             self.synthetic = st.session_state.synthetic
@@ -644,8 +645,6 @@ class DataGen:
             else:
                 sample_size = len(self.source)
 
-            placeholder = st.empty()
-
             with placeholder.container():
                 with st.expander(
                     f"Generating data with {generator}...", expanded=True, icon="spinner",
@@ -660,15 +659,7 @@ class DataGen:
                             version_id=self.version_id,
                         )
 
-            with placeholder.container():
-                with st.expander(
-                    label=(
-                        ":material/check_circle: Synthetic data successfully generated with "
-                        f"{generator}. Click to view generation logs."
-                    ),
-                    expanded=False,
-                ):
-                    st.code(output.buffer)
+            self.generator_logs = output.buffer
 
             st.session_state.synthetic_path = self.synthetic_path
             st.session_state.synthetic = self.synthetic
@@ -679,6 +670,16 @@ class DataGen:
             self.report.gen.params = self.request.generator.parameters
 
         assert self.synthetic is not None
+
+        with placeholder.container():
+            with st.expander(
+                label=(
+                    ":material/check_circle: Synthetic data successfully generated with "
+                    f"{generator}. Click to view generation logs."
+                ),
+                expanded=False,
+            ):
+                st.code(self.generator_logs)
 
         df_formatter_st(self.synthetic.copy().head())
 
@@ -985,8 +986,12 @@ class DataGen:
             st.info("The workflow has been completed.")
             st.space("small")
 
-            st.write(f"Click buttons to download information regarding version {self.version_id}")
             display_downloads_ui(version_id=self.version_id)
+
+            st.caption(
+                "Use the buttons above to download the synthetic dataset and report for "
+                f"Version {self.version_id}"
+            )
 
             # TODO: Redirect to version comparison tab.
 
@@ -1244,7 +1249,7 @@ class DataGen:
             if "update_mech" in updates:
                 option = updates["update_mech"]
                 st.write(
-                    f"**Generator:** {option['generator_name']}\n"
+                    f"**Generator:** {option['generator_name']}\n\n"
                     f"**Reason:** {option['reason']}"
                 )
 
@@ -1257,7 +1262,7 @@ class DataGen:
             if "update_missing" in updates:
                 option = updates["update_missing"]
                 st.write(
-                    f"**Missing value handling:** {option['mode']}\n"
+                    f"**Missing value handling:** {option['mode']}\n\n"
                     f"**Reason:** {option['reason']}"
                 )
 
@@ -1281,7 +1286,17 @@ class DataGen:
         # Synthetic dataset
         if self.synthetic is not None:
             st.subheader("Synthetic dataset")
-            st.dataframe(self.synthetic.head())
+
+            with st.expander(
+                label=(
+                    ":material/check_circle: Synthetic data successfully generated with "
+                    f"{self.request.generator.name}. Click to view generation logs."
+                ),
+                expanded=False,
+            ):
+                st.code(self.generator_logs)
+
+            st.dataframe(self.synthetic.copy().head())
 
         st.divider()
 
@@ -1313,7 +1328,9 @@ class DataGen:
 
         st.divider()
 
-        st.subheader("Evaluation plots")
+        st.subheader("View Syndat plots")
+
+        assert self.synthetic is not None
 
         display_plots_ui(
             plot_paths=self.report.evaluate.plots,
