@@ -365,6 +365,8 @@ def calculate_attack_metrics_ui(
     if inference_risk_output:
         show_anonymeter_warning_ui(inference_risk_output)
 
+    display_feature_inference_ui(feature_results=feature_results)
+
     st.divider()
 
     # Calculate linkability risk:
@@ -461,6 +463,8 @@ def display_attack_metrics_ui(
     if outputs.inference:
         show_anonymeter_warning_ui(outputs.inference)
 
+    display_feature_inference_ui(attack_metrics.feature_inference)
+
     write_attack_metric_ui(
         metric_name="Linkability",
         metric=linkability_risk,
@@ -473,12 +477,16 @@ def display_attack_metrics_ui(
         show_anonymeter_warning_ui(outputs.linkability)
 
 
-def display_feature_inference_ui(feature_results: dict[str, FeatureInferenceResult]) -> None: 
+def display_feature_inference_ui(feature_results: dict[str, FeatureInferenceResult]) -> None:
     """Display individual and aggregate feature inference risk results.
 
     Args:
-        feature_results (dict[str, FeatureInferenceResult]): _description_
+        feature_results (dict[str, FeatureInferenceResult]): Inference risk estimates, warnings,
+            and errors for each evaluated feature.
     """
+    if not feature_results:
+        return
+
     with st.expander("**Click to view inference risk per feature**"):
         st.write(
             "#### Inference Risk:\n"
@@ -490,9 +498,9 @@ def display_feature_inference_ui(feature_results: dict[str, FeatureInferenceResu
         inference_rows = []
 
         for feature, result in feature_results.items():
-            metric = result["metric"]
-            output = str(result.get("warnings") or "")
-            error = result.get("error")
+            metric = result.metric
+            output = result.warnings or ""
+            error = result.error
 
             # Anonymeter baseline sanity-check failure
             unreliable = (
@@ -528,14 +536,14 @@ def display_feature_inference_ui(feature_results: dict[str, FeatureInferenceResu
 
         styled_inference_table = (
             inference_table.style.map(style_status, subset=["Status"])
-            .format({"Inference risk": "{:.2%}", "na_rep": "—"})
+            .format({"Inference risk": "{:.2%}"}, na_rep="—")
         )
 
         df_formatter_st(styled_inference_table)
 
         # Average across reliable feature evaluations
         valid_risks = inference_table.loc[
-            inference_table["Status"].isin(["Low", "Moderate", "High"]),
+            inference_table["Status"].isin(["Negligible", "Moderate", "High"]),
             "Inference risk",
         ]
 
