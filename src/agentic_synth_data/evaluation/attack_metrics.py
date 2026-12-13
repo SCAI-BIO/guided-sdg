@@ -9,13 +9,14 @@ import pandas as pd
 import streamlit as st
 import plotly.graph_objects as go
 
+from agentic_synth_data.evaluation.syndat_metrics import style_status
 from agentic_synth_data.schemas.privacy import (
-    AnonymeterInput, AttackMetrics, AttackColumns, AttackOutputs,
+    AnonymeterInput, AttackMetrics, AttackColumns, AttackOutputs, FeatureInferenceResult,
 )
 from agentic_synth_data.ui.helpers import CapturedOutput, StreamlitOutput
 from agentic_synth_data.utils import (
-    SemanticTypes, calculate_delta, display_delta_caption, format_response, info_helper_message,
-    invoke_agent, comma_sep,
+    SemanticTypes, calculate_delta, df_formatter_st, display_delta_caption, format_response,
+    info_helper_message, invoke_agent, comma_sep,
 )
 from agentic_synth_data.prompts.evaluation import attack_column_selection_message
 
@@ -125,6 +126,51 @@ def _calculate_linkability(
     return risk, output.buffer or None
 
 
+def _calculate_per_feature_inference(
+    train: pd.DataFrame, test: pd.DataFrame, synth: pd.DataFrame,
+) -> dict[str, FeatureInferenceResult]:
+    """Calculate inference risk for each feature using the remaining features as auxiliary
+    information.
+
+    Args:
+        train (pd.DataFrame): Training portion of the real dataset.
+        test (pd.DataFrame): Test portion of the real dataset.
+        synth (pd.DataFrame): Synthetically generated dataset.
+
+    Returns:
+        dict[str, FeatureInferenceResult]: Inference risk estimates, warnings, and errors for each
+        evaluated feature.
+    """
+    feature_results: dict[str, FeatureInferenceResult] = {}
+
+    for secret in train.columns:
+        aux_cols = [col for col in train.columns if col != secret]
+
+        try:
+            # Create an independent attack configuration
+            feature_cols = AttackColumns(
+                secret=secret,
+                inference_aux_cols=aux_cols,
+                linkability_aux_cols=[[], []],
+                rationale="Per-feature inference risk evaluation.",
+            )
+
+            risk, output = _calculate_inference(
+                train=train, test=test, synth=synth, cols=feature_cols,
+            )
+
+            feature_results[secret] = FeatureInferenceResult(
+                metric=risk, warnings=anonymize_paths(output) if output else None,
+            )
+
+        except Exception as exc:
+            feature_results[secret] = FeatureInferenceResult(
+                error=anonymize_paths(f"{type(exc).__name__}: {exc}"),
+            )
+
+    return feature_results
+
+
 # ============================================================================
 # Anonymeter metric display
 # ============================================================================
@@ -204,6 +250,14 @@ def calculate_attack_metrics(
     )
 
     write_attack_metric(metric_name="Inference", metric=inference_risk,)
+
+    print("\nEvaluating per-feature inference risk...")
+
+    feature_results = _calculate_per_feature_inference(
+        train=train, test=test, synth=synth,
+    )
+
+    display_per_feature_inference(feature_results=feature_results)
 
     # Calculate linkability risk:
     print("\nEvaluating linkability risk...")
@@ -332,6 +386,13 @@ def calculate_attack_metrics_ui(
     if inference_risk_output:
         show_anonymeter_warning_ui(inference_risk_output)
 
+    with st.spinner("Evaluating per-feature inference risk..."):
+        feature_results = _calculate_per_feature_inference(
+            train=train, test=test, synth=synth,
+        )
+
+    display_per_feature_inference_ui(feature_results=feature_results)
+
     st.divider()
 
     # Calculate linkability risk:
@@ -363,6 +424,7 @@ def calculate_attack_metrics_ui(
         linkability=linkability_risk,
         cols=attack_col_plan,
         output_messages=outputs,
+        feature_inference=feature_results,
     )
 
 
@@ -427,6 +489,8 @@ def display_attack_metrics_ui(
     if outputs.inference:
         show_anonymeter_warning_ui(outputs.inference)
 
+    display_per_feature_inference_ui(attack_metrics.feature_inference)
+
     write_attack_metric_ui(
         metric_name="Linkability",
         metric=linkability_risk,
@@ -437,6 +501,149 @@ def display_attack_metrics_ui(
 
     if outputs.linkability:
         show_anonymeter_warning_ui(outputs.linkability)
+
+
+def display_per_feature_inference(
+    feature_results: dict[str, FeatureInferenceResult],
+) -> None:
+    """Display individual and aggregate feature inference risk results (CLI).
+
+    Args:
+        feature_results (dict[str, FeatureInferenceResult]): Inference risk
+            estimates, warnings, and errors for each evaluated feature.
+    """
+    if not feature_results:
+        return
+
+    inference_table, average, summary = _prepare_feature_inference_results(
+        feature_results=feature_results,
+    )
+
+    print("\nInference risk per feature:")
+
+    print(
+        inference_table.to_string(
+            index=False,
+            formatters={"Inference risk": "{:.2%}".format},
+            na_rep="—",
+        )
+    )
+
+    print(
+        f"\nAverage inference risk: {f'{average:.2%}' if average is not None else 'N/A'}"
+    )
+
+    print(summary)
+
+
+def display_per_feature_inference_ui(feature_results: dict[str, FeatureInferenceResult]) -> None:
+    """Display individual and aggregate feature inference risk results.
+
+    Args:
+        feature_results (dict[str, FeatureInferenceResult]): Inference risk estimates, warnings,
+            and errors for each evaluated feature.
+    """
+    if not feature_results:
+        return
+
+    inference_table, average, summary = _prepare_feature_inference_results(
+        feature_results=feature_results,
+    )
+
+    with st.expander("**Click to view inference risk per feature**"):
+        st.write(
+            "#### Inference Risk:\n"
+            "Measures the extent to which information about an individual can be "
+            "inferred using synthetic data. Values closer to 0 indicate lower "
+            "estimated privacy risk."
+        )
+
+        styled_inference_table = (
+            inference_table.style.map(style_status, subset=["Status"])
+            .format({"Inference risk": "{:.2%}"}, na_rep="—")
+        )
+
+        df_formatter_st(styled_inference_table)
+
+        st.metric(
+            label="**Average Inference Risk**",
+            value=f"{average:.2%}" if average is not None else "N/A",
+        )
+
+        st.caption(summary)
+
+
+def _prepare_feature_inference_results(
+    feature_results: dict[str, FeatureInferenceResult],
+) -> tuple[pd.DataFrame, float | None, str]:
+    """Prepare per-feature inference risk results for display.
+
+    Args:
+        feature_results (dict[str, FeatureInferenceResult]): Inference risk estimates,
+            warnings, and errors for each evaluated feature.
+
+    Returns:
+        tuple[pd.DataFrame, float | None, str]: Inference risk table, average risk
+            across reliable evaluations, and summary message.
+    """
+    inference_rows = []
+
+    for feature, result in feature_results.items():
+        metric = result.metric
+        output = result.warnings or ""
+        error = result.error
+
+        # Anonymeter baseline sanity-check failure
+        unreliable = (
+            "as good or worse as baseline" in output.lower()
+            or "cannot be trusted" in output.lower()
+        )
+
+        risk_value = metric.value if metric is not None else None
+
+        if error or risk_value is None or pd.isna(risk_value):
+            status = "Failed"
+
+        elif unreliable:
+            status = "Unreliable"
+
+        elif risk_value < 0.10:
+            status = "Negligible"
+
+        elif risk_value < 0.20:
+            status = "Moderate"
+
+        else:
+            status = "High"
+
+        inference_rows.append({
+            "Column": feature,
+            "Inference risk": risk_value,
+            "Status": status,
+            "Warnings": "Yes" if output.strip() else "No",
+        })
+
+    inference_table = pd.DataFrame(
+        inference_rows,
+        columns=["Column", "Inference risk", "Status", "Warnings"],
+    )
+
+    # Average across reliable feature evaluations
+    valid_risks = inference_table.loc[
+        inference_table["Status"].isin(["Negligible", "Moderate", "High"]),
+        "Inference risk",
+    ]
+
+    average_inference_risk = (
+        float(valid_risks.mean()) if not valid_risks.empty else None
+    )
+
+    summary = (
+        f"Average across {len(valid_risks)} of {len(inference_table)} evaluated "
+        "features. Failed or unreliable evaluations are excluded."
+    )
+
+    return inference_table, average_inference_risk, summary
 
 
 # ============================================================================
@@ -508,7 +715,7 @@ def show_anonymeter_warning_ui(output: str) -> None:
             "UserWarning", ":orange-background[:orange[:material/error: **UserWarning**]]"
         )
 
-        with st.expander(warning_summary):
+        with st.expander(round_output_floats(warning_summary)):
             st.warning(output)
 
 

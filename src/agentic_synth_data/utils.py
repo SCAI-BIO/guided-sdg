@@ -180,13 +180,13 @@ def display_synthesis_request(request: "SynthesisRequest") -> None:
         Args:
             request (SynthesisRequest): User preferences for data synthesis.
     """
-    print(f"Sample size mode: {format_option(request.sample_size.mode)}")
+    print(f"\nSample size mode: {format_option(request.sample_size.mode)}")
 
     if request.sample_size.fixed_value is not None:
         print(f"Sample size: {request.sample_size.fixed_value}")
 
     print(
-        f"Privacy mode: {request.privacy.mode}\n"
+        f"Privacy mode: {format_option(request.privacy.mode)}\n"
         f"Generator: {request.generator.name}\n"
         f"Missing value handling: {request.missing_values.mode}"
     )
