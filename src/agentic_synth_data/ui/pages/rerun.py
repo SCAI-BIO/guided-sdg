@@ -4,8 +4,9 @@ from agentic_synth_data.evaluation.assessment import display_agent_evaluation_ui
 from agentic_synth_data.revision import version_tabs_ui
 from agentic_synth_data.utils import display_workflow_progress, page_navigation
 from agentic_synth_data.evaluation.syndat_metrics import display_metrics_ui
-from agentic_synth_data.evaluation.attack_metrics import ANONYMETER_METRIC_DESCRIPTION, \
-    display_attack_metrics_ui
+from agentic_synth_data.evaluation.attack_metrics import (
+    ANONYMETER_METRIC_DESCRIPTION, display_attack_metrics_ui,
+)
 
 
 st.sidebar.title("GuidedSDG")

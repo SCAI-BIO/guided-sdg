@@ -4,8 +4,9 @@ import streamlit as st
 from dotenv import dotenv_values
 
 from agentic_synth_data.llm import check_model_connection
-from agentic_synth_data.utils import DATA_DIR, DEMO_DATA_DIR, PROJECT_ROOT, comma_sep, \
-    display_workflow_progress
+from agentic_synth_data.utils import (
+    DATA_DIR, DEMO_DATA_DIR, PROJECT_ROOT, comma_sep, display_workflow_progress,
+)
 from agentic_synth_data.workflow import DataGen
 
 

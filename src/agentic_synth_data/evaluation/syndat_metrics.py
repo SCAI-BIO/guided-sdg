@@ -10,8 +10,9 @@ import syndat
 
 from agentic_synth_data.ui.helpers import CapturedOutput, StreamlitOutput
 from agentic_synth_data.schemas.syndat import SyndatMetrics, SyndatOutputs, SyndatScores
-from agentic_synth_data.utils import OUTPUT_DIR, calculate_delta, df_formatter_st, \
-    display_delta_caption
+from agentic_synth_data.utils import (
+    OUTPUT_DIR, calculate_delta, df_formatter_st, display_delta_caption,
+)
 
 
 # ============================================================================
