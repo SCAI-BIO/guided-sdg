@@ -31,6 +31,14 @@ class AttackOutputs(BaseModel):
     linkability: str | None = None
 
 
+class FeatureInferenceResult(BaseModel):
+    """Stores inference risk evaluation results for an individual feature."""
+
+    metric: PrivacyRisk | None = None
+    warnings: str | None = None
+    error: str | None = None
+
+
 class AttackMetrics(BaseModel):
     """Final Anonymeter metrics, agent column choices, and tool outputs."""
     singling_out: PrivacyRisk
@@ -38,3 +46,6 @@ class AttackMetrics(BaseModel):
     linkability: PrivacyRisk
     cols: AttackColumns
     output_messages: AttackOutputs
+    feature_inference: dict[str, FeatureInferenceResult] = Field(
+        default_factory=dict,
+    )
