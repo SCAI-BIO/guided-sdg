@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from langchain_core.runnables import RunnableConfig
 import pandas as pd
 from pandas.io.formats.style import Styler
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from langgraph.graph.state import CompiledStateGraph
 import streamlit as st
 import st_yled
@@ -472,7 +472,7 @@ def parse_json(
     root: bool = False,
     ui: bool = False,
 ) -> T | SemanticTypes:
-    """If agent fails to correctly format JSON response, prompts to try again.
+    """Validate agent JSON response and attempt to repair failed outputs (3 maximum attempts).
 
     Args:
         plan (str): The agent output.
@@ -486,37 +486,44 @@ def parse_json(
     Returns:
         T: Validated instance of the specified Pydantic model.
     """
-    try:
-        result = model_cls.model_validate_json(plan)
+    max_attempts = 3
+    current_plan = plan
 
-    except Exception as error:
-        message = "Agent response could not be parsed. Asking agent to repair the response..."
+    for attempt in range(1, max_attempts + 1):   
+        try:
+            result = model_cls.model_validate_json(current_plan)
+            return result.root if root else result # root: semantic_type_handling differs
 
-        if ui:
-            with st.expander("Agent JSON response"): # NOTE: this display will likely be temporary
-                st.code(
-                    "\n".join(
-                        f"{i}: {line}"
-                        for i, line in enumerate(plan.splitlines(), 1)
-                    ),
-                    language="json",
-                )
+        except ValidationError as error:
+            if attempt == max_attempts:
+                raise
 
-        else:
-            print(f"\n{message}\nError: {type(error).__name__}: {error}")
+            message = (
+                f"Agent response could not be parsed (attempt: {attempt}/{max_attempts}). "
+                "Requesting agent to repair its response..."
+            )
 
-        repair_prompt = json_repair_prompt(error, plan, model_cls)
+            if ui:
+                with st.expander("Agent JSON response"): # NOTE: full display may be temporary
+                    st.code(
+                        "\n".join(
+                            f"{i}: {line}"
+                            for i, line in enumerate(current_plan.splitlines(), 1)
+                        ),
+                        language="json",
+                    )
 
-        repair_raw = agent.invoke(
-            {"messages": [{"role": "system", "content": repair_prompt,}]},
-            config=config,
-        )
+            else:
+                print(f"\n{message}\nError: {type(error).__name__}: {error}")
 
-        repaired_plan = extract_output(repair_raw)
+            repair_prompt = json_repair_prompt(error, current_plan, model_cls)
 
-        result = model_cls.model_validate_json(repaired_plan)
+            repair_raw = agent.invoke(
+                {"messages": [{"role": "system", "content": repair_prompt,}]},
+                config=config,
+            )
 
-    return result.root if root else result # root: semantic_type_handling has a different structure
+            current_plan = extract_output(repair_raw)
 
 
 def extract_output(raw_message: dict) -> str:

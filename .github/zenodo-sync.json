@@ -60,7 +60,13 @@
           "type": "personal",
           "name": "Malewski, Anna",
           "given_name": "Anna",
-          "family_name": "Malewski"
+          "family_name": "Malewski",
+          "identifiers": [
+            {
+              "identifier": "0000-0002-7674-9590",
+              "scheme": "orcid"
+            }
+          ]
         },
         "role": "supervisor",
         "affiliations": [

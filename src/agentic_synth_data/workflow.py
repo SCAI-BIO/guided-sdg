@@ -11,22 +11,31 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
 
-from agentic_synth_data.evaluation.assessment import display_agent_evaluation_ui, \
-    evaluation, evaluation_ui, evaluation_review_ui, evaluation_review
-from agentic_synth_data.evaluation.attack_metrics import calculate_attack_metrics, \
-    calculate_attack_metrics_ui, display_attack_metrics_ui, ANONYMETER_METRIC_DESCRIPTION
+from agentic_synth_data.evaluation.assessment import (
+    display_agent_evaluation_ui, evaluation, evaluation_ui, evaluation_review_ui,
+    evaluation_review,
+)
+from agentic_synth_data.evaluation.attack_metrics import (
+    calculate_attack_metrics, calculate_attack_metrics_ui, display_attack_metrics_ui,
+    ANONYMETER_METRIC_DESCRIPTION
+)
 from agentic_synth_data.llm import create_model
 from agentic_synth_data.report import write_report
-from agentic_synth_data.evaluation.syndat_metrics import calculate_metrics, \
-    calculate_metrics_ui, display_plots_ui, generate_plots, generate_plots_ui, display_metrics_ui
+from agentic_synth_data.evaluation.syndat_metrics import (
+    calculate_metrics, calculate_metrics_ui, display_plots_ui, generate_plots, generate_plots_ui,
+    display_metrics_ui,
+)
 from agentic_synth_data.preparation.data_split import split_by_missingness
-from agentic_synth_data.preparation.dtypes import handle_dtypes, handle_dtypes_ui, \
-    missing_value_precheck, missing_value_precheck_ui
+from agentic_synth_data.preparation.dtypes import (
+    handle_dtypes, handle_dtypes_ui, missing_value_precheck, missing_value_precheck_ui,
+)
 from agentic_synth_data.preparation.load import load_df
-from agentic_synth_data.preparation.stypes import handle_semantic_types, \
-    handle_semantic_types_ui, prepare_for_syndat
-from agentic_synth_data.preparation.missing_values import handle_missing_values, \
-    handle_missing_values_ui
+from agentic_synth_data.preparation.stypes import (
+    handle_semantic_types, handle_semantic_types_ui, prepare_for_syndat,
+)
+from agentic_synth_data.preparation.missing_values import (
+    handle_missing_values, handle_missing_values_ui,
+)
 from agentic_synth_data.config import select_preferences, select_preferences_ui
 from agentic_synth_data.prompts.system import SYSTEM_PROMPT
 from agentic_synth_data.report import Report, ReviewReport
@@ -35,10 +44,13 @@ from agentic_synth_data.schemas.synthesis_request import SynthesisRequest, Imput
 from agentic_synth_data.schemas.agent_evaluation import AgentEval
 from agentic_synth_data.ui.helpers import StreamlitOutput
 from agentic_synth_data.generation.strategies.factory import get_generator_strategy
-from agentic_synth_data.generation.selection import select_generator, \
-    select_generator_ui, generator_profile, generator_profile_ui
-from agentic_synth_data.utils import DATA_DIR, OUTPUT_DIR, comma_sep, df_formatter_st, format_response, \
-    output_default_parameters, step, detect_container_runtime
+from agentic_synth_data.generation.selection import (
+    select_generator, select_generator_ui, generator_profile, generator_profile_ui,
+)
+from agentic_synth_data.utils import (
+    DATA_DIR, OUTPUT_DIR, comma_sep, df_formatter_st, format_response, output_default_parameters,
+    step, detect_container_runtime,
+)
 
 
 class DataGen:
@@ -302,8 +314,8 @@ class DataGen:
         st.write(
             "Select the features that should be retained for synthetic data generation. "
             "Unselected features will be excluded."
-        )   
-        
+        )
+
         cols = dtype_handled_df.columns.tolist()
 
         selected_cols = st.multiselect(
@@ -614,7 +626,6 @@ class DataGen:
             self.synthetic = st.session_state.synthetic
 
         else:
-
             OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
             strategy = get_generator_strategy(generator_name=generator)
 
@@ -748,6 +759,7 @@ class DataGen:
         """
         assert self.request is not None
         assert self.synthetic is not None
+
         # i. Syndat metric calculation
         real_syndat, synth_syndat = prepare_for_syndat(
             real=self.train.copy(),
@@ -885,6 +897,7 @@ class DataGen:
                         self.report.update.selected_plan_updates[key] = value.model_dump()
 
                 revised = self.create_revision(selected_updates)
+
                 return revised
 
             return self
