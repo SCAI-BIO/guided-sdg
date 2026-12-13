@@ -272,7 +272,9 @@ def handle_missing_values(
         request = update_missing_value_choice(request)
 
 
-        return handle_missing_values(train, request, stypes, agent, config)
+        return handle_missing_values(
+            train=train, request=request, stypes=stypes, agent=agent, config=config,
+        )
 
     # 2. Perform imputation given there are decided categorical and numerical strategies.
     if (
@@ -437,7 +439,7 @@ def handle_missing_values(
         request = auto_update_missing_plan(request, updated_plan)
 
         return handle_missing_values(
-            df=df, request=request, stypes=stypes, agent=agent, config=config,
+            train=train, request=request, stypes=stypes, agent=agent, config=config,
         )
 
 
@@ -684,7 +686,7 @@ def handle_missing_values_ui(
 
 
         return handle_missing_values_ui(
-            train, request, stypes, agent, config,
+            train=train, request=request, stypes=stypes, agent=agent, config=config,
         )
 
     # 2. Perform imputation given there are decided categorical and numerical strategies.
