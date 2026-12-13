@@ -236,10 +236,17 @@ def handle_missing_values(
 
         return train, request
 
+    null_row_count = train.isna().any(axis=1).sum()
+    null_value_count = train.isna().sum().sum()
+
     print(
         "\nInitial missing values detected:\n"
-        f"- Training set: {train.isna().sum().sum()} of {train.size} total values "
-        f"({train.isna().sum().sum() / train.size:.2%})\n"
+        f"{null_row_count} samples (rows) with missing values have been "
+        "detected in the training dataset.\n"
+        f"- {null_row_count} of {len(train)} samples "
+        f"({null_row_count / len(train):.2%}) are affected.\n"
+        f"- {null_value_count} of {train.size} individual values "
+        f"({null_value_count / train.size:.2%}) are missing."
     )
 
     mode = request.missing_values.mode
@@ -299,8 +306,8 @@ def handle_missing_values(
 
             if cat_strategy == "constant":
                 print(
-                    "\nEnter the fill value that missing values should have. Fill values must be "
-                    "strings.\nPress enter if you would like to stay with the default ('Unknown'):"
+                    "\nEnter a string to replace missing categorical values.\nPress Enter to "
+                    'use the default value ("Unknown").'
                 )
 
                 fill_value = pyip.inputStr(blank=True,)
@@ -482,12 +489,17 @@ def handle_missing_values_ui(
 
         return train, request
 
+    null_row_count = train.isna().any(axis=1).sum()
+    null_value_count = train.isna().sum().sum()
+
     st.write(
         "#### Initial missing values detected:\n"
-        f"- **Training set:** {train.isna().sum().sum()} samples with missing values have been "
-        "detected.\n"
-        f"  - {train.isna().sum().sum()} of {train.size} total values "
-        f"({train.isna().sum().sum() / train.size:.2%})"
+        f"{null_row_count} samples (rows) with missing values have been "
+        "detected in the training dataset.\n"
+        f"- {null_row_count} of {len(train)} samples "
+        f"({null_row_count / len(train):.2%}) are affected.\n"
+        f"- {null_value_count} of {train.size} individual values "
+        f"({null_value_count / train.size:.2%}) are missing."
     )
 
     mode = request.missing_values.mode
@@ -713,9 +725,8 @@ def handle_missing_values_ui(
             if cat_strategy == "constant":
                 if "cat_fill_value" not in st.session_state:
                     st.write(
-                        "\nEnter the fill value that missing values should have. Fill values "
-                        "must be strings.\nPress enter if you would like to stay with the "
-                        'default ("Unknown"):'
+                        "Enter a string to replace missing categorical values. Press Enter to "
+                        'use the default value ("Unknown").'
                     )
 
                     with st.form("categorical_fill_form"):
@@ -747,11 +758,6 @@ def handle_missing_values_ui(
             )
 
             st.write("#### Review of missing value handling results:")
-
-            st.write(
-                f"- There are {train[cat_cols].isna().sum().sum()} remaining null values"
-                " in the categorical columns."
-            )
 
         # Numerical value imputation
         if num_cols:

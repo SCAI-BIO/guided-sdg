@@ -48,8 +48,9 @@ from agentic_synth_data.generation.selection import (
     select_generator, select_generator_ui, generator_profile, generator_profile_ui,
 )
 from agentic_synth_data.utils import (
-    DATA_DIR, OUTPUT_DIR, comma_sep, df_formatter_st, format_response, output_default_parameters,
-    step, detect_container_runtime,
+    DATA_DIR, GENERATORS_SUPPORTING_MISSING_VALUES, OUTPUT_DIR, comma_sep, df_formatter_st,
+    display_downloads_ui, format_response, output_default_parameters, step,
+    detect_container_runtime,
 )
 
 
@@ -361,6 +362,7 @@ class DataGen:
             v. Select/verify chosen generator
         """
         step(name="Select data generator")
+
         assert self.request is not None
 
         print()
@@ -411,7 +413,7 @@ class DataGen:
         assert self.request is not None
         mechanism = self.request.generator.name
 
-        if mechanism in ["PATEGAN", "CTGAN",]: # NOTE: For when missing handing is needed.
+        if mechanism not in GENERATORS_SUPPORTING_MISSING_VALUES: # missing handing required
             step(name="Handle missing values")
 
             result = handle_missing_values(
@@ -443,6 +445,7 @@ class DataGen:
         self.request.missing_values.mode = None
 
         assert self.prep_train is not None
+
         self.report.input.prep_train_shape = self.prep_train.shape
         self.report.prep.train_missing_after = int(self.prep_train.isna().sum().sum())
 
@@ -457,6 +460,7 @@ class DataGen:
         self.report.prep.test_missing = int(self.test.isna().sum().sum())
 
         assert self.request is not None
+
         mechanism = self.request.generator.name
 
         if mechanism in ["PATEGAN", "CTGAN",]: # NOTE: For when missing handing is needed.
@@ -490,6 +494,7 @@ class DataGen:
             self.request.missing_values.mode = None
 
         assert self.prep_train is not None
+
         self.report.input.prep_train_shape = self.prep_train.shape
         self.report.prep.train_missing_after = int(self.prep_train.isna().sum().sum())
 
@@ -588,6 +593,7 @@ class DataGen:
         # Set sample size
         if self.request.sample_size.mode == "fixed_value":
             sample_size = self.request.sample_size.fixed_value
+
             assert sample_size is not None
 
         else:
@@ -632,6 +638,7 @@ class DataGen:
             # Set sample size
             if self.request.sample_size.mode == "fixed_value":
                 sample_size = self.request.sample_size.fixed_value
+
                 assert sample_size is not None
 
             else:
@@ -672,6 +679,7 @@ class DataGen:
             self.report.gen.params = self.request.generator.parameters
 
         assert self.synthetic is not None
+
         df_formatter_st(self.synthetic.copy().head())
 
         st.caption(
@@ -695,6 +703,7 @@ class DataGen:
         """
         assert self.request is not None
         assert self.synthetic is not None
+
         step(name="Evaluate synthetic data")
 
         # i. Syndat metric calculation
@@ -813,6 +822,17 @@ class DataGen:
 
         st.divider()
 
+        # iii. Evaluate results
+        self.agent_decision = evaluation_ui(
+            request=self.request,
+            syndat_metrics=syndat_metrics,
+            attack_metrics=attack_metrics,
+            agent=self.agent,
+            config=self.config,
+        )
+
+        st.divider()
+
         st.subheader("View syndat plots")
 
         with st.spinner("Loading plots..."):
@@ -825,17 +845,6 @@ class DataGen:
             version_id=self.version_id,
             real=real_syndat,
             synth=synth_syndat,
-        )
-
-        st.divider()
-
-        # iii. Evaluate results
-        self.agent_decision = evaluation_ui(
-            request=self.request,
-            syndat_metrics=syndat_metrics,
-            attack_metrics=attack_metrics,
-            agent=self.agent,
-            config=self.config,
         )
 
         self.report.review = ReviewReport(
@@ -974,9 +983,12 @@ class DataGen:
 
         if choice == "finish":
             st.info("The workflow has been completed.")
-            # TODO: redirect to download synthetic data for the preferred version
-            # Click here to download the most recent synthetic dataset or to review actions committed in the report
-            # show all (show hte same for the reports seciton)
+            st.space("small")
+
+            st.write(f"Click buttons to download information regarding version {self.version_id}")
+            display_downloads_ui(version_id=self.version_id)
+
+            # TODO: Redirect to version comparison tab.
 
         return self
 
@@ -998,6 +1010,7 @@ class DataGen:
         revised.config = copy.deepcopy(self.config)
 
         assert self.request is not None
+
         revised.request = self.request.model_copy(deep=True)
 
         revised.source = self.source.copy()
@@ -1161,7 +1174,9 @@ class DataGen:
         self.run_synthesis()
         self.evaluate()
         final_gen = self.post_evaluation_check()
+
         assert final_gen.synthetic is not None
+
         return final_gen.synthetic
 
 
@@ -1207,6 +1222,7 @@ class DataGen:
         self.evaluate_ui()
 
         assert self.synthetic is not None
+
         return self.synthetic
 
 
@@ -1227,8 +1243,10 @@ class DataGen:
 
             if "update_mech" in updates:
                 option = updates["update_mech"]
-                st.write(f"**Generator:** {option['generator_name']}")
-                st.write(f"**Reason:** {option['reason']}")
+                st.write(
+                    f"**Generator:** {option['generator_name']}\n"
+                    f"**Reason:** {option['reason']}"
+                )
 
             if "update_params" in updates:
                 st.write("**Updated parameters:**")
@@ -1238,8 +1256,10 @@ class DataGen:
 
             if "update_missing" in updates:
                 option = updates["update_missing"]
-                st.write(f"**Missing value handling:** {option['mode']}")
-                st.write(f"**Reason:** {option['reason']}")
+                st.write(
+                    f"**Missing value handling:** {option['mode']}\n"
+                    f"**Reason:** {option['reason']}"
+                )
 
 
     def get_prev_evaluation_metrics(self):
@@ -1285,6 +1305,14 @@ class DataGen:
                     prev_metrics=prev_attack_metrics,
                 )
 
+        st.divider()
+
+        # Agent evaluation
+        if self.agent_decision is not None:
+            display_agent_evaluation_ui(self.agent_decision)
+
+        st.divider()
+
         st.subheader("Evaluation plots")
 
         display_plots_ui(
@@ -1293,12 +1321,6 @@ class DataGen:
             real=self.train.copy(),
             synth=self.synthetic.copy(),
         )
-
-        st.divider()
-
-        # Agent evaluation
-        if self.agent_decision is not None:
-            display_agent_evaluation_ui(self.agent_decision)
 
 
     # ============================================================================

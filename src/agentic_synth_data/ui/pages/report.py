@@ -45,6 +45,8 @@ for version_id, tab in revision_tabs.items():
 
         display_report_ui(revision)
 
+        st.space("small")
+
         display_downloads_ui(version_id)
 
 if comparison_tab is not None and comparison_tab.open:

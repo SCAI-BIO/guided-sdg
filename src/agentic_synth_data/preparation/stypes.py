@@ -303,8 +303,12 @@ def prepare_for_syndat(
                 df[col] = df[col].astype("string").astype("object")
                 df[col] = df[col].where(df[col].notna(), np.nan)
 
-        elif stype in ["Integer", "Float",]:
-            real[col] = pd.to_numeric(real[col], errors="coerce")
-            synth[col] = pd.to_numeric(synth[col], errors="coerce")
+        elif stype == "Integer":
+            for df in (real, synth):
+                df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
+
+        elif stype == "Float":
+            for df in (real, synth):
+                df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
 
     return real, synth

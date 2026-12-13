@@ -10,7 +10,7 @@ import streamlit as st
 from agentic_synth_data.schemas.privacy import AttackMetrics
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest
 from agentic_synth_data.schemas.syndat import SyndatMetrics
-from agentic_synth_data.utils import OUTPUT_DIR, format_option
+from agentic_synth_data.utils import OUTPUT_DIR, comma_sep, format_option
 
 
 class InputReport(BaseModel):
@@ -313,13 +313,13 @@ The original testing dataset was retained for privacy evaluation.
 
 ### Agent review:
 
-- **Status:** {report.review.status}
+- **Status:** {format_option(report.review.status)}
 
 - **Recommendation:** {report.review.recommendation}
 
 - **Rationale behind the recommendation:** {report.review.rationale}
 
-- **Problem columns:** {report.review.problem_columns}
+- **Problem columns:** {comma_sep(report.review.problem_columns)}
 """
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(content)
