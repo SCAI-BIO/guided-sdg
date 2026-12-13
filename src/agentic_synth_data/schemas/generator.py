@@ -1,5 +1,3 @@
-from typing import Any
-
 from pydantic import BaseModel, Field
 
 from agentic_synth_data.utils import GeneratorName
@@ -18,13 +16,12 @@ class GeneratorRevisionOption(BaseModel):
     """Proposed generator configuration for workflow revision."""
     id: str
     generator_name: GeneratorName
-    #parameters: dict[str, Any] = Field(default_factory=dict)
     reason: str
 
 
 class GeneratorRevisionPlan(BaseModel):
     """Contains proposed generator revision options."""
-    options: list[GeneratorRevisionOption]
+    options: list[GeneratorRevisionOption] = Field(min_length=1)
 
 
 class PATEGANConfig(BaseModel):

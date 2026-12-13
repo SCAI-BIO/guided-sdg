@@ -115,6 +115,7 @@ def revision_message(
     }}
 
     Give 1 to 3 options.
+    Provide at least one valid revision option. The options list must not be empty.
     """)
 
 
@@ -198,4 +199,5 @@ def missing_revision_message(request: SynthesisRequest) -> str:
     }}
 
     Give 1 to 3 options.
+    Provide at least one valid revision option. The options list must not be empty.
     """)
