@@ -3,7 +3,7 @@ from textwrap import dedent
 from agentic_synth_data.report import Report
 from agentic_synth_data.schemas.agent_evaluation import AgentEval
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest
-from agentic_synth_data.utils import GeneratorName
+from agentic_synth_data.utils import GENERATORS_SUPPORTING_MISSING_VALUES, GeneratorName
 
 
 def revision_message(
@@ -43,7 +43,7 @@ def revision_message(
                 "- Missing value handling was not applied, no missing values present."
             )
 
-        if request.generator.name in ["PrivBayes", "BayesianNet"]:
+        if request.generator.name in GENERATORS_SUPPORTING_MISSING_VALUES:
             missing_handling = (
                 "- Missing value handling was not applied, the generator used "
                 "allows for missing values."

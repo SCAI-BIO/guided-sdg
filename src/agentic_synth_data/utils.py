@@ -80,6 +80,8 @@ type CategoricalChoiceAuto = Literal["auto", "most_frequent", "constant",]
 
 type NumericalChoiceAuto = Literal["auto", "mean", "median", "most_frequent",]
 
+GENERATORS_SUPPORTING_MISSING_VALUES = {"PrivBayes", "BayesianNet",}
+
 
 # ============================================================================
 # General display helpers

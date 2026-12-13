@@ -7,14 +7,18 @@ import streamlit as st
 
 from agentic_synth_data.report import Report
 from agentic_synth_data.schemas.agent_evaluation import AgentEval
-from agentic_synth_data.schemas.generator import GeneratorRevisionOption, \
-    GeneratorRevisionPlan, PATEGANConfig, PrivBayesConfig
+from agentic_synth_data.schemas.generator import (
+    GeneratorRevisionOption, GeneratorRevisionPlan, PATEGANConfig, PrivBayesConfig,
+)
 from agentic_synth_data.schemas.missing_values import MissingRevisionOption, MissingRevisionPlan
 from agentic_synth_data.config import SynthesisRequest
-from agentic_synth_data.prompts.revision import revision_message, missing_revision_message, \
-    parameter_revision_message
-from agentic_synth_data.utils import GeneratorName, format_option, info_helper_message, invoke_agent, \
-    newline_every_n_words
+from agentic_synth_data.prompts.revision import (
+    revision_message, missing_revision_message, parameter_revision_message,
+)
+from agentic_synth_data.utils import (
+    GENERATORS_SUPPORTING_MISSING_VALUES, GeneratorName, format_option, info_helper_message,
+    invoke_agent, newline_every_n_words,
+)
 
 
 PENDING = "pending"
@@ -23,6 +27,100 @@ CONFIG_MAP = {
    "PATEGAN": PATEGANConfig,
    "PrivBayes": PrivBayesConfig,
 }
+
+
+def _resolve_effective_generator(
+    request: SynthesisRequest,
+    update_mech: GeneratorRevisionOption | None,
+) -> GeneratorName | None:
+    """Resolve the generator to be used for workflow revision.
+
+    Args:
+        request (SynthesisRequest): User preferences for data synthesis.
+        update_mech (GeneratorRevisionOption | None): Selected generator revision, or None if the
+            current generator is retained.
+
+    Returns:
+        GeneratorName | None: Effective generator, or None if no concrete generator has been
+            selected.
+    """
+    generator = (
+        update_mech.generator_name
+        if update_mech is not None
+        else request.generator.name
+    )
+
+    if generator is None or generator == "auto":
+        return None
+
+    return generator
+
+
+def _build_update_plan(
+    update_mech: GeneratorRevisionOption | None,
+    update_params: dict[str, Any] | None,
+    update_missing: MissingRevisionOption | None,
+) -> dict | None:
+    """Construct a revision plan from selected workflow modifications.
+
+    Args:
+        update_mech (GeneratorRevisionOption | None): Selected generator revision.
+        update_params (dict[str, Any] | None): Updated generator parameters.
+        update_missing (MissingRevisionOption | None): Selected missing value handling revision.
+
+    Returns:
+        dict | None: Revision plan containing only selected modifications, or None if no
+            modifications were selected.
+    """
+    update_plan = {
+        "update_mech": update_mech,
+        "update_params": update_params,
+        "update_missing": update_missing,
+    }
+
+    return {key: value for key, value in update_plan.items() if value is not None} or None
+
+
+def _build_mechanism_params(
+    selected_mechanism: GeneratorName, param_revision: PATEGANConfig | PrivBayesConfig,
+) -> tuple[dict[str, Any], str] | None:
+    """Construct generator parameters from the proposed revision.
+
+    Args:
+        selected_mechanism (GeneratorName): Generator selected for revision.
+        param_revision (PATEGANConfig | PrivBayesConfig): Proposed parameter configuration by the
+            agent.
+
+
+    Returns:
+        tuple[dict[str, Any], str] | None: Updated generator parameters and a message describing
+            the parameter change, or None if the generator and configuration are incompatible.
+    """
+    if isinstance(param_revision, PATEGANConfig) and selected_mechanism == "PATEGAN":
+        mech_params = {
+            "eps": param_revision.eps, "delta": 1e-5, "infer_ranges": False, "num_teachers": 10,
+            "n_iters": 100, "batch_size": 128, "learning_rate": 1e-4, "multiprocess": False,
+        }
+
+        selection = ("epsilon", 1, param_revision.eps)
+
+    if isinstance(param_revision, PrivBayesConfig) and selected_mechanism == "PrivBayes":
+        mech_params = {
+            "histogram_bins": 10, "degree": 1, "epsilon": param_revision.epsilon,
+            "infer_ranges": False, "multiprocess": True, "seed": None,
+        }
+
+        selection = ("epsilon", .1, param_revision.epsilon)
+
+    else:
+        return None
+
+    message = (
+        f"{selected_mechanism}: {selection[0]} has been updated to {selection[2]} "
+        f"(default = {selection[1]})"
+    )
+
+    return mech_params, message
 
 
 def plan_update(
@@ -35,8 +133,9 @@ def plan_update(
     """Agent suggests possible retroactive changes, which the user can select from.
     
     Steps that can be updated:
-    - Generator selection (no params yet)
-    - Missing handling
+    - Generator selection
+    - Generator parameters
+    - Missing value handling
 
     Args:
         request (SynthesisRequest): User preferences for data synthesis.
@@ -49,17 +148,21 @@ def plan_update(
     Returns:
         dict | None: If a revision was chosen, returns the update_plan dict. Otherwise, None.
     """
-    # Select mechanism
+    # Generator selection
     update_mech = generator_update(
         request=request, agent_decision=agent_decision, report=report, agent=agent, config=config,
     )
 
-    if update_mech is not None:
-        effective_generator = update_mech.generator_name
-    else:
-        effective_generator = request.generator.name
+    effective_generator = _resolve_effective_generator(request=request, update_mech=update_mech)
 
-    # Mechanism parameters
+    if effective_generator is None:
+        print(
+            "Revision could not be performed: No concrete generator has been selected."
+        )
+
+        return None
+
+    # Generator parameters
     update_params = parameter_update(
         selected_mechanism=effective_generator, agent=agent, config=config,
     )
@@ -67,7 +170,7 @@ def plan_update(
     # Missing handling
     update_missing = None
 
-    if effective_generator in ["PrivBayes", "BayesianNet"]:
+    if effective_generator in GENERATORS_SUPPORTING_MISSING_VALUES:
         print(
             "\n🠊 The data generator selected allows for missing values. Missing value handling"
             " will not be applied."
@@ -76,17 +179,9 @@ def plan_update(
     else:
         update_missing = missing_update(request=request, agent=agent, config=config,)
 
-    update_plan = {}
-    if update_mech:
-        update_plan["update_mech"] = update_mech
-
-    if update_params:
-        update_plan["update_params"] = update_params
-
-    if update_missing is not None:
-        update_plan["update_missing"] = update_missing
-
-    return update_plan if update_plan else None
+    return _build_update_plan(
+        update_mech=update_mech, update_params=update_params, update_missing=update_missing,
+    )
 
 
 def plan_update_ui(
@@ -100,8 +195,9 @@ def plan_update_ui(
     """Agent suggests possible retroactive changes, which the user can select from (UI).
     
     Steps that can be updated:
-    - Generator selection (no params yet)
-    - Missing handling
+        - Generator selection
+        - Generator parameters
+        - Missing value handling
 
     Args:
         request (SynthesisRequest): User preferences for data synthesis.
@@ -128,10 +224,14 @@ def plan_update_ui(
     if update_mech == PENDING:
         st.stop()
 
-    if update_mech is not None:
-        effective_generator = update_mech.generator_name
-    else:
-        effective_generator = request.generator.name
+    effective_generator = _resolve_effective_generator(request=request, update_mech=update_mech)
+
+    if effective_generator is None:
+        st.info(
+            "Revision could not be performed: No concrete generator has been selected."
+        )
+
+        return None
 
     # Update generator parameters
     update_params = parameter_update_ui(
@@ -147,11 +247,12 @@ def plan_update_ui(
     # Update missing handling
     update_missing = None
 
-    if effective_generator in ["PrivBayes", "BayesianNet"]:
+    if effective_generator in GENERATORS_SUPPORTING_MISSING_VALUES:
         st.info(
             "⇨ The data generator selected allows for missing values. Missing value handling"
             " will not be applied."
         )
+
     else:
         update_missing = missing_update_ui(
             request=request,
@@ -163,18 +264,9 @@ def plan_update_ui(
         if update_missing == PENDING:
             st.stop()
 
-    # Setup update plan
-    update_plan = {}
-    if update_mech:
-        update_plan["update_mech"] = update_mech
-
-    if update_params:
-        update_plan["update_params"] = update_params
-
-    if update_missing is not None:
-        update_plan["update_missing"] = update_missing
-
-    return update_plan if update_plan else None
+    return _build_update_plan(
+        update_mech=update_mech, update_params=update_params, update_missing=update_missing,
+    )
 
 
 def generator_update(
@@ -334,7 +426,7 @@ def generator_update_ui(
 
 def parameter_update(
     selected_mechanism: GeneratorName, agent: CompiledStateGraph, config: RunnableConfig,
-) -> str | None:
+) -> dict[str, Any] | None:
     """Ask agent for possible parameter revision.
 
     Args:
@@ -343,9 +435,10 @@ def parameter_update(
         config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
-        GeneratorRevisionOption | None: Selected generator revision, or None if cancelled.
+        dict[str, Any] | None: Updated generator parameters, or None if default parameters
+            are retained.
     """
-    if selected_mechanism in ["BayesianNet", "CTGAN"]:
+    if selected_mechanism not in CONFIG_MAP:
         print(
             f"🠊 {selected_mechanism} can only be set to default. Default parameters retained."
         )
@@ -368,26 +461,16 @@ def parameter_update(
 
         return None
 
-    if selected_mechanism == "PATEGAN":
-        mech_params = {
-            "eps":param_revision.eps, "delta":1e-5, "infer_ranges":False, "num_teachers":10,
-            "n_iters":100, "batch_size":128, "learning_rate":1e-4, "multiprocess":False,
-        }
-
-        selection = ("epsilon", 1, param_revision.eps)
-
-    elif selected_mechanism == "PrivBayes":
-        mech_params = {
-            "histogram_bins":10, "degree":1, "epsilon":param_revision.epsilon, "infer_ranges":False,
-            "multiprocess":True, "seed":None,
-        }
-
-        selection = ("epsilon", .1, param_revision.epsilon)
-
-    print(
-        f"\n🠊 {selected_mechanism}: {selection[0]} has been updated to {selection[2]} "
-        f"(default = {selection[1]})"
+    result = _build_mechanism_params(
+        selected_mechanism=selected_mechanism, param_revision=param_revision
     )
+
+    if result is None:
+        return None
+
+    mech_params, message = result
+
+    print(f"\n🠊 {message}")
 
     return mech_params
 
@@ -397,7 +480,7 @@ def parameter_update_ui(
     agent: CompiledStateGraph,
     config: RunnableConfig,
     version_id: int,
-) -> dict[str, Any] | None | Literal["pending"]:
+) -> dict[str, Any] | None:
     """Ask agent for possible parameter revision (UI).
 
     Args:
@@ -407,9 +490,10 @@ def parameter_update_ui(
         version_id (int): Denotes the version of the workflow attempt.
 
     Returns:
-        GeneratorRevisionOption | None: Selected generator revision, or None if cancelled.
+        dict[str, Any] | None: Updated generator parameters, or None if default parameters
+            are retained.
     """
-    if selected_mechanism in ["BayesianNet", "CTGAN"]:
+    if selected_mechanism not in CONFIG_MAP:
         st.info(
             f"⇨ {selected_mechanism} can only be set to default. Default parameters retained."
         )
@@ -442,27 +526,16 @@ def parameter_update_ui(
 
         return None
 
-    selection = ""
-    if selected_mechanism == "PATEGAN":
-        mech_params = {
-            "eps": param_revision.eps, "delta": 1e-5, "infer_ranges": False, "num_teachers": 10,
-            "n_iters": 100, "batch_size": 128, "learning_rate": 1e-4, "multiprocess": False,
-        }
-
-        selection = ("epsilon", 1, param_revision.eps)
-
-    elif selected_mechanism == "PrivBayes":
-        mech_params = {
-            "histogram_bins": 10, "degree": 1, "epsilon": param_revision.epsilon,
-            "infer_ranges": False, "multiprocess": True, "seed": None,
-        }
-
-        selection = ("epsilon", .1, param_revision.epsilon)
-
-    st.info(
-        f"⇨ {selected_mechanism}: {selection[0]} has been updated to {selection[2]} "
-        f"(default = {selection[1]})"
+    result = _build_mechanism_params(
+        selected_mechanism=selected_mechanism, param_revision=param_revision,
     )
+
+    if result is None:
+        return None
+
+    mech_params, message = result
+
+    st.info(f"⇨ {message}")
 
     return mech_params
 
@@ -502,8 +575,12 @@ def missing_update(
             label = newline_every_n_words(f"Mode: {option.mode} - {option.reason}", 12)
 
         if option.mode == "impute":
+            assert option.numerical_strategy is not None
+            assert option.categorical_strategy is not None
+
             label = (
-                f"Mode: {option.mode}, Numerical strategy: {option.numerical_strategy}, "
+                f"Mode: {option.mode}, "
+                f"Numerical strategy: {format_option(option.numerical_strategy)}, "
                 f"Categorical strategy: {format_option(option.categorical_strategy)}\n"
                 f"- {newline_every_n_words(option.reason, 12)}"
             )
@@ -586,6 +663,9 @@ def missing_update_ui(
             label = newline_every_n_words(f"Mode: {option.mode} - {option.reason}", 12)
 
         if option.mode == "impute":
+            assert option.numerical_strategy is not None
+            assert option.categorical_strategy is not None
+
             st.write(
                 f"* **Mode:** {option.mode}, "
                 f"**Numerical strategy:** {format_option(option.numerical_strategy)}, "
