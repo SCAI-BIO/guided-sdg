@@ -55,7 +55,9 @@ def _calculate_metrics(
 
     distribution_score = syndat.scores.distribution(real=real, synthetic=synth)
 
-    jsd_results["jsd_AVERAGE"] = np.nanmean(list(jsd_results.values())) # In case column to nan
+    jsd_results["jsd_AVERAGE"] = float(
+        np.nanmean(list(jsd_results.values()))
+    ) # In case column to nan
 
     jsd_results = {
         col: round(float(jsd_score), 4)
@@ -124,8 +126,9 @@ def calculate_metrics(real: pd.DataFrame, synth: pd.DataFrame,) -> SyndatMetrics
     metrics = _calculate_metrics(real=real, synth=synth)
 
     # Jensen-Shannon Distances:
-    for col, score in metrics.jsd.items():
-        print(col, score)
+    if metrics.jsd is not None:
+        for col, score in metrics.jsd.items():
+            print(col, score)
 
     # Normalized correlation difference:
     print(f"\nNormalized correlation difference: {metrics.norm_corr_diff}")
@@ -238,7 +241,7 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
         st.divider()
 
-    with st.expander("Click to view detailed evaluation metrics"):
+    with st.expander("**Click to view detailed evaluation metrics**"):
         st.write(
             "The synthetic data should resemble the original dataset. We record the following "
             "metrics from Syndat to determine the dataset's fidelity:\n"
@@ -249,53 +252,60 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
         )
 
         # Jensen-Shannon Distances:
-        st.write("#### Jensen-Shannon Distance:")
-        st.write(
-            "Jensen-Shannon Distance (JSD) quantifies the statistical distributions of each "
-            "variable across your real and the synthetic dataset. A value that is closer to 0 "
-            "indicates that the statistical distributions identically match the real and synthetic "
-            "datasets, which is favorable."
-        )
+        if metrics.jsd is not None:
+            st.write("#### Jensen-Shannon Distance:")
+            st.write(
+                "Jensen-Shannon Distance (JSD) quantifies the statistical distributions of each "
+                "variable across your real and the synthetic dataset. A value that is closer to 0 "
+                "indicates that the statistical distributions identically match the real and "
+                "synthetic datasets, which is favorable."
+            )
 
-        jsd_table = pd.DataFrame({
-            "Column": metrics.jsd.keys(),
-            "JSD": metrics.jsd.values(),
-        })
+            jsd_table = pd.DataFrame({
+                "Column": metrics.jsd.keys(),
+                "JSD": metrics.jsd.values(),
+            })
 
-        jsd_table["Status"] = jsd_table["JSD"].apply(
-            lambda x: "High" if x > 0.5
-            else "Low" if x <= 0.1
-            else "Moderate"
-        )
+            jsd_table["Status"] = jsd_table["JSD"].apply(
+                lambda x: "High" if x > 0.5
+                else "Low" if x <= 0.1
+                else "Moderate"
+            )
 
-        styled_jsd_table = (
-            jsd_table.style.map(style_status, subset=["Status"]).format({"JSD": "{:.4f}"})
-        )
+            styled_jsd_table = (
+                jsd_table.style
+                .map(lambda value: style_status(str(value)), subset=["Status"])
+                .format({"JSD": "{:.4f}"})
+            )
 
-        df_formatter_st(styled_jsd_table)
+            df_formatter_st(styled_jsd_table)
 
-        prev_jsd = prev_metrics.jsd["jsd_AVERAGE"] if prev_metrics is not None else None
+            prev_jsd = (
+                prev_metrics.jsd.get("jsd_AVERAGE")
+                if prev_metrics is not None and prev_metrics.jsd is not None
+                else None
+            )
 
-        st.metric(
-            label="**Average Jensen-Shannon Distance**",
-            value=metrics.jsd["jsd_AVERAGE"],
-            delta=calculate_delta(
-                current=metrics.jsd["jsd_AVERAGE"],
-                previous=prev_jsd,
-            ),
-            delta_color="inverse",
-        )
+            st.metric(
+                label="**Average Jensen-Shannon Distance**",
+                value=metrics.jsd["jsd_AVERAGE"],
+                delta=calculate_delta(
+                    current=metrics.jsd["jsd_AVERAGE"],
+                    previous=prev_jsd,
+                ),
+                delta_color="inverse",
+            )
 
-        display_delta_caption(previous_value=prev_jsd)
+            display_delta_caption(previous_value=prev_jsd)
 
-        if metrics.output_messages.jsd:
-            with st.expander(
-                ":orange-background[:orange[:material/error: **UserWarning:**]] Some variables may "
-                "have been excluded during computation."
-            ):
-                st.warning(metrics.output_messages.jsd)
+            if metrics.output_messages.jsd:
+                with st.expander(
+                    ":orange-background[:orange[:material/error: **UserWarning:**]] Some variables "
+                    "may have been excluded during computation."
+                ):
+                    st.warning(metrics.output_messages.jsd)
 
-        st.divider()
+            st.divider()
 
         # Normalized correlation difference:
         st.write("#### Normalized correlation difference:")

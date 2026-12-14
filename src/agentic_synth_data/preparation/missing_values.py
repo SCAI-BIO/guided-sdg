@@ -775,7 +775,7 @@ def handle_missing_values_ui(
         if not missing_df.empty:
             st.write("##### Remaining missing values:")
             st.table(missing_df)
-            st.caption("**Note:** Imputation was performed on the training dataset only")
+            st.caption("**Note:** Imputation was performed on the training dataset only.")
 
         st.info(
             f"⇨ There are {train.isna().sum().sum()} remaining missing "
