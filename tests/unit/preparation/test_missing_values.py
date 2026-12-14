@@ -1,11 +1,13 @@
 from unittest.mock import MagicMock
 
+from pydantic import ValidationError
 import pytest
 
 from agentic_synth_data.preparation import missing_values
 from agentic_synth_data.preparation.missing_values import (
     auto_update_missing_plan, update_missing_value_choice, update_missing_value_choice_ui,
 )
+from agentic_synth_data.schemas.missing_values import MissingHandling, MissingRevisionOption
 from agentic_synth_data.schemas.synthesis_request import (
     ImputationConfig, MissingValueConfig, SynthesisRequest,
 )
@@ -137,3 +139,103 @@ def test_update_missing_value_choice_impute(
     assert result.missing_values.impute.method == "SimpleImputer"
     assert result.missing_values.impute.categorical_strategy == expected_cat
     assert result.missing_values.impute.numerical_strategy == expected_num
+
+
+# ============================================================================
+# Missing value handling schema validation
+# ============================================================================
+
+@pytest.fixture(params=[MissingHandling, MissingRevisionOption])
+def missing_schema(request):
+    """Provide missing value handling schemas and their required fields."""
+    if request.param is MissingHandling:
+        return MissingHandling, {
+            "rationale": "Test missing value handling recommendation.",
+        }
+
+    return MissingRevisionOption, {
+        "id": "1",
+        "reason": "Test missing value revision recommendation.",
+    }
+
+
+def test_valid_imputation_strategies(missing_schema):
+    """Verify that imputation recommendations with both strategies are accepted."""
+    model_cls, required_fields = missing_schema
+
+    result = model_cls(
+        mode="impute",
+        numerical_strategy="median",
+        categorical_strategy="most_frequent",
+        **required_fields,
+    )
+
+    assert result.mode == "impute"
+    assert result.numerical_strategy == "median"
+    assert result.categorical_strategy == "most_frequent"
+
+
+@pytest.mark.parametrize(
+    "numerical, categorical",
+    [
+        (None, "most_frequent"),
+        ("median", None),
+        (None, None),
+    ],
+)
+def test_missing_imputation_strategies(missing_schema, numerical, categorical):
+    """Verify that incomplete imputation recommendations are rejected."""
+    model_cls, required_fields = missing_schema
+
+    with pytest.raises(
+        ValidationError,
+        match="Both numerical_strategy and categorical_strategy",
+    ):
+        model_cls(
+            mode="impute",
+            numerical_strategy=numerical,
+            categorical_strategy=categorical,
+            **required_fields,
+        )
+
+
+def test_remove_without_imputation_strategies(missing_schema):
+    """Verify that removal does not require imputation strategies."""
+    model_cls, required_fields = missing_schema
+
+    result = model_cls(
+        mode="remove",
+        **required_fields,
+    )
+
+    assert result.mode == "remove"
+    assert result.numerical_strategy is None
+    assert result.categorical_strategy is None
+
+
+@pytest.mark.parametrize(
+    "numerical, categorical, invalid_field",
+    [
+        ("invalid", "most_frequent", "numerical_strategy"),
+        ("median", "invalid", "categorical_strategy"),
+    ],
+)
+def test_invalid_imputation_strategies(
+    missing_schema, numerical, categorical, invalid_field,
+):
+    """Verify that unsupported imputation strategies are rejected."""
+    model_cls, required_fields = missing_schema
+
+    with pytest.raises(ValidationError) as exc_info:
+        model_cls(
+            mode="impute",
+            numerical_strategy=numerical,
+            categorical_strategy=categorical,
+            **required_fields,
+        )
+
+    assert any(
+        error["loc"] == (invalid_field,)
+        and error["type"] == "literal_error"
+        for error in exc_info.value.errors()
+    )
