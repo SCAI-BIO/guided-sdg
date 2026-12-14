@@ -76,7 +76,7 @@ def test_stype_inference_invalid(semantic_types):
 # prepare_for_syndat
 # ============================================================================
 
-def test_prepare_for_syndat(datasets, semantic_types):
+def test_prepare_for_syndat(datasets, semantic_types, expected_dtypes):
     real, synth = datasets
 
     # Introduce storage types requiring numerical conversion.
@@ -101,17 +101,12 @@ def test_prepare_for_syndat(datasets, semantic_types):
     assert list(real_result.columns) == list(real.columns)
     assert list(synth_result.columns) == list(real.columns)
 
-    expected_dtypes = {
-        "age": "int64",
-        "bmi": "float64",
-        "sex": "object",
-        "blood_type": "object",
-        "severity": "object",
-        "outcome": "object",
+    expected_syndat_dtypes = {
+        col: "object" if dtype == "string" else dtype for col, dtype in expected_dtypes.items()
     }
 
-    assert real_result.dtypes.astype(str).to_dict() == expected_dtypes
-    assert synth_result.dtypes.astype(str).to_dict() == expected_dtypes
+    assert real_result.dtypes.astype(str).to_dict() == expected_syndat_dtypes
+    assert synth_result.dtypes.astype(str).to_dict() == expected_syndat_dtypes
 
     # Check numerical and categorical conversion.
     assert real_result["age"].tolist() == [20, 30, 40, 50, 60, 70]

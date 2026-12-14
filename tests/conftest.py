@@ -49,6 +49,18 @@ def semantic_types() -> dict[str, str]:
     }
 
 
+@pytest.fixture
+def expected_dtypes():
+    return {
+        "age": "Int64",
+        "bmi": "float64",
+        "sex": "string",
+        "blood_type": "string",
+        "severity": "string",
+        "outcome": "string",
+    }
+
+
 # ============================================================================
 # Agent fixtures
 # ============================================================================

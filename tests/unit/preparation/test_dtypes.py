@@ -19,18 +19,6 @@ def df_with_markers(datasets):
     return real
 
 
-@pytest.fixture
-def expected_dtypes():
-    return {
-        "age": "Int64",
-        "bmi": "float64",
-        "sex": "string",
-        "blood_type": "string",
-        "severity": "string",
-        "outcome": "string",
-    }
-
-
 # ============================================================================
 # missing_value_precheck
 # NOTE: Subject to change following missing marker refactoring
