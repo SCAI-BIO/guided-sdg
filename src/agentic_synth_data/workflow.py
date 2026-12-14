@@ -135,10 +135,11 @@ class DataGen:
         """Start: Setup source dataframe"""
         self.source = load_df(self.data_path)
 
-        self.report.input.path = self.data_path
-        self.report.input.original_shape = self.source.shape
-        self.report.input.version_id = self.version_id
-        self.report.input.parent_version = self.parent_version
+        self.report.input.populate(
+            path=self.data_path, original_shape=self.source.shape, version_id=self.version_id,
+            parent_version=self.parent_version,
+        )
+
         return self.source
 
 
@@ -176,15 +177,15 @@ class DataGen:
         self.selected = df[selected_cols].copy()
 
         # Retain metadata for selected covariates only
-        self.report.prep.stypes = {col: self.report.prep.stypes[col] for col in selected_cols}
-        self.report.prep.dtypes = {col: self.report.prep.dtypes[col] for col in selected_cols}
+        self.report.prep.retain_selected_features(selected_cols)
 
         # Create train/test split
         self.train, self.test, split_method = split_by_missingness(df=self.selected.copy())
 
-        self.report.prep.split_method = split_method
-        self.report.input.train_shape = self.train.shape
-        self.report.input.test_shape = self.test.shape
+        self.report.populate_split(
+            train=self.train, test=self.test, split_method=split_method,
+        )
+
         return self.train
 
 
@@ -200,8 +201,9 @@ class DataGen:
 
         missing_report = missing_value_precheck(df=self.source.copy())
 
-        self.report.prep.missing_markers_detected = missing_report.detected_markers
-        self.report.prep.missing_markers_replaced = missing_report.replaced_markers
+        self.report.prep.populate_missing_markers(
+            detected_markers=missing_report.detected_markers, replaced_markers=missing_report.replaced_markers,
+        )
 
         # Save result whether missing markers have been converted or not.
         self.source = missing_report.df.copy()
@@ -209,12 +211,14 @@ class DataGen:
 
         # ii. Handle dtypes (both categories)
         step(name="Handle data types")
-        dtype_handled_df, self.report.prep.dtypes = handle_dtypes(df=self.source.copy())
+        dtype_handled_df, dtypes = handle_dtypes(df=self.source.copy())
 
         step(name="Handle semantic types")
-        self.report.prep.stypes = handle_semantic_types(
+        stypes = handle_semantic_types(
             df=dtype_handled_df.copy(), agent=self.agent, config=self.config,
         )
+
+        self.report.prep.populate_dtypes(dtypes=dtypes, stypes=stypes,)
 
         # iii. Select covariates
         # TODO: Implement column selection here.
@@ -258,8 +262,10 @@ class DataGen:
         if missing_report is None:
             st.stop()
 
-        self.report.prep.missing_markers_detected = missing_report.detected_markers
-        self.report.prep.missing_markers_replaced = missing_report.replaced_markers
+        self.report.prep.populate_missing_markers(
+            detected_markers=missing_report.detected_markers,
+            replaced_markers=missing_report.replaced_markers,
+        )
 
         self.source = missing_report.df.copy()
 
@@ -280,7 +286,7 @@ class DataGen:
             if dtype_result is None:
                 st.stop()
 
-            dtype_handled_df, self.report.prep.dtypes = dtype_result
+            dtype_handled_df, dtypes = dtype_result
 
             st.divider()
 
@@ -290,9 +296,11 @@ class DataGen:
                 "information found in the dataset."
             )
 
-            self.report.prep.stypes = handle_semantic_types_ui(
+            stypes = handle_semantic_types_ui(
                 df=dtype_handled_df, agent=self.agent, config=self.config,
             )
+
+            self.report.prep.populate_dtypes(dtypes=dtypes, stypes=stypes,)
 
             st.divider()
 
@@ -408,8 +416,7 @@ class DataGen:
         """Step 2: Preprocess
             vi. Handle missing values (if needed for the generator)
         """
-        self.report.prep.train_missing_before = int(self.train.isna().sum().sum())
-        self.report.prep.test_missing = int(self.test.isna().sum().sum())
+        self.report.prep.populate_missing_before(train=self.train, test=self.test,)
 
         assert self.request is not None
         mechanism = self.request.generator.name
@@ -436,20 +443,15 @@ class DataGen:
                 f"{mechanism}"
             )
 
-        # Set back to default
-        if self.request.missing_values.mode == "impute":
-            self.request.missing_values.impute = ImputationConfig()
-
             # Reset missing value configuration
             if self.request.missing_values.mode == "impute":
                 self.request.missing_values.impute = ImputationConfig()
 
-        self.request.missing_values.mode = None
+            self.request.missing_values.mode = None
 
         assert self.prep_train is not None
 
-        self.report.input.prep_train_shape = self.prep_train.shape
-        self.report.prep.train_missing_after = int(self.prep_train.isna().sum().sum())
+        self.report.populate_missing_after(prep_train=self.prep_train)
 
         return self.prep_train, self.request
 
@@ -458,14 +460,13 @@ class DataGen:
         """Step 2: Preprocess
             vi. Handle missing values (if needed for the generator) (UI)
         """
-        self.report.prep.train_missing_before = int(self.train.isna().sum().sum())
-        self.report.prep.test_missing = int(self.test.isna().sum().sum())
+        self.report.prep.populate_missing_before(train=self.train, test=self.test,)
 
         assert self.request is not None
 
         mechanism = self.request.generator.name
 
-        if mechanism in ["PATEGAN", "CTGAN",]: # NOTE: For when missing handing is needed.
+        if mechanism not in GENERATORS_SUPPORTING_MISSING_VALUES: # missing handing required
             st.header("Handle missing values")
 
             result = handle_missing_values_ui(
@@ -494,8 +495,7 @@ class DataGen:
 
         assert self.prep_train is not None
 
-        self.report.input.prep_train_shape = self.prep_train.shape
-        self.report.prep.train_missing_after = int(self.prep_train.isna().sum().sum())
+        self.report.populate_missing_after(prep_train=self.prep_train)
 
         return self.prep_train, self.request
 
@@ -605,9 +605,9 @@ class DataGen:
             version_id=self.version_id,
         )
 
-        self.report.gen.synth_path = self.synthetic_path
-        self.report.gen.synth_shape = self.synthetic.shape
-        self.report.gen.params = self.request.generator.parameters
+        self.report.gen.populate(
+            synth_path=self.synthetic_path, synth_shape=self.synthetic.shape, params=parameters,
+        )
 
         return self.request, self.synthetic_path, self.synthetic
 
@@ -665,11 +665,12 @@ class DataGen:
             st.session_state.synthetic = self.synthetic
             st.session_state[f"generation_complete_{self.version_id}"] = True
 
-            self.report.gen.synth_path = self.synthetic_path
-            self.report.gen.synth_shape = self.synthetic.shape
-            self.report.gen.params = self.request.generator.parameters
-
         assert self.synthetic is not None
+        assert self.synthetic_path is not None
+
+        self.report.gen.populate(
+            synth_path=self.synthetic_path, synth_shape=self.synthetic.shape, params=parameters,
+        )
 
         with placeholder.container():
             with st.expander(
@@ -716,8 +717,6 @@ class DataGen:
 
         syndat_metrics = calculate_metrics(real=real_syndat, synth=synth_syndat,)
 
-        self.report.evaluate.syndat = syndat_metrics
-
         # ii. Anonymeter metric calculation
         attack_metrics = calculate_attack_metrics(
             train=self.train.copy(),
@@ -729,7 +728,7 @@ class DataGen:
             config=self.config,
         )
 
-        self.report.evaluate.attack = attack_metrics
+        self.report.evaluate.populate(syndat=syndat_metrics, attack=attack_metrics,)
 
         self.report.evaluate.plots = generate_plots(
             real=real_syndat, synth=synth_syndat, version_id=self.version_id,
@@ -744,12 +743,7 @@ class DataGen:
             config=self.config,
         )
 
-        self.report.review = ReviewReport(
-            problem_columns=self.agent_decision.problem_columns,
-            status=self.agent_decision.status,
-            recommendation=self.agent_decision.recommendation,
-            rationale=self.agent_decision.rationale,
-        )
+        self.report.review.populate(agent_decision=self.agent_decision)
 
         # iv. Write report
         write_report(
@@ -787,8 +781,6 @@ class DataGen:
                 real=real_syndat, synth=synth_syndat, prev_metrics=prev_syndat_metrics,
             )
 
-            self.report.evaluate.syndat = syndat_metrics
-
         attack_key = f"attack_metrics_{self.version_id}"
 
         with col2:
@@ -819,7 +811,7 @@ class DataGen:
                     prev_metrics=prev_attack_metrics,
                 )
 
-        self.report.evaluate.attack = attack_metrics
+        self.report.evaluate.populate(syndat=syndat_metrics, attack=attack_metrics,)
 
         st.divider()
 
@@ -848,12 +840,7 @@ class DataGen:
             synth=synth_syndat,
         )
 
-        self.report.review = ReviewReport(
-            problem_columns=self.agent_decision.problem_columns,
-            status=self.agent_decision.status,
-            recommendation=self.agent_decision.recommendation,
-            rationale=self.agent_decision.rationale,
-        )
+        self.report.review.populate(agent_decision=self.agent_decision)
 
         # iv. Write report
         write_report(
@@ -899,12 +886,7 @@ class DataGen:
             )
 
             if selected_updates is not None:
-                for key, value in selected_updates.items():
-                    if key == "update_params":
-                        self.report.update.selected_plan_updates[key] = value
-
-                    else:
-                        self.report.update.selected_plan_updates[key] = value.model_dump()
+                self.report.update.populate(update_plan=selected_updates)
 
                 revised = self.create_revision(selected_updates)
 
@@ -945,11 +927,7 @@ class DataGen:
                 )
 
                 if selected_updates is not None:
-                    for key, value in selected_updates.items():
-                        if key == "update_params":
-                            self.report.update.selected_plan_updates[key] = value
-                        else:
-                            self.report.update.selected_plan_updates[key] = value.model_dump()
+                    self.report.update.populate(update_plan=selected_updates)
 
                     revised = self.create_revision_ui(selected_updates)
 
@@ -1165,13 +1143,7 @@ class DataGen:
             print(f"\nNew missing handling strategy: {update_plan['update_missing'].mode}")
             print(f"\nReason: {update_plan['update_missing'].reason}")
 
-        self.report.update.selected_plan_updates = {}
-
-        for key, value in update_plan.items():
-            if key == "update_params":
-                self.report.update.selected_plan_updates[key] = value
-            else:
-                self.report.update.selected_plan_updates[key] = value.model_dump()
+        self.report.update.populate(update_plan=update_plan)
 
         self.preprocess_missing_vals()
         self.save_prepared_data()
@@ -1211,14 +1183,7 @@ class DataGen:
                     f"**Reason:** {update_plan['update_missing'].reason}"
                 )
 
-        self.report.update.selected_plan_updates = {}
-
-        for key, value in update_plan.items():
-            if key == "update_params":
-                self.report.update.selected_plan_updates[key] = value
-
-            else:
-                self.report.update.selected_plan_updates[key] = value.model_dump()
+        self.report.update.populate(update_plan=update_plan)
 
         self.preprocess_missing_vals_ui()
         self.save_prepared_data_ui()

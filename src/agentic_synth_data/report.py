@@ -7,6 +7,7 @@ import pandas as pd
 from pydantic import BaseModel, Field
 import streamlit as st
 
+from agentic_synth_data.schemas.agent_evaluation import AgentEval
 from agentic_synth_data.schemas.privacy import AttackMetrics
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest
 from agentic_synth_data.schemas.syndat import SyndatMetrics
@@ -24,6 +25,30 @@ class InputReport(BaseModel):
     parent_version: int | None = None
 
 
+    def populate(
+        self,
+        path: str,
+        original_shape: tuple[int, int],
+        version_id: int,
+        parent_version: int | None = None,
+    ) -> None:
+        """Populate initial dataset information and workflow version."""
+        self.path = path
+        self.original_shape = original_shape
+        self.version_id = version_id
+        self.parent_version = parent_version
+
+
+    def populate_split(
+        self,
+        train_shape: tuple[int, int],
+        test_shape: tuple[int, int],
+    ) -> None:
+        """Record the training and testing dataset dimensions."""
+        self.train_shape = train_shape
+        self.test_shape = test_shape
+
+
 class PrepReport(BaseModel):
     """Preparation steps and information gathered prior to generation for report."""
     missing_markers_detected: dict = Field(default_factory=dict)
@@ -37,6 +62,42 @@ class PrepReport(BaseModel):
     train_missing_after: int | None = None
 
 
+    def populate_missing_markers(
+        self,
+        detected_markers: dict,
+        replaced_markers: list[Hashable],
+    ) -> None:
+        """Record detected and replaced missing value markers."""
+        self.missing_markers_detected = detected_markers.copy()
+        self.missing_markers_replaced = replaced_markers.copy()
+
+
+    def populate_dtypes(
+        self,
+        dtypes: dict,
+        stypes: dict,
+    ) -> None:
+        """Record Python and semantic data types."""
+        self.dtypes = dtypes.copy()
+        self.stypes = stypes.copy()
+
+
+    def retain_selected_features(self, selected_cols: list[str]) -> None:
+        """Retain metadata for the selected features."""
+        self.dtypes = {col: self.dtypes[col] for col in selected_cols}
+        self.stypes = {col: self.stypes[col] for col in selected_cols}
+
+
+    def populate_missing_before(
+        self,
+        train: pd.DataFrame,
+        test: pd.DataFrame,
+    ) -> None:
+        """Record missing value counts before missing value handling."""
+        self.train_missing_before = int(train.isna().sum().sum())
+        self.test_missing = int(test.isna().sum().sum())
+
+
 class GenerationReport(BaseModel):
     """Information gathered from synthetic data generation for report."""
     prep_path: Path | None = None
@@ -45,11 +106,33 @@ class GenerationReport(BaseModel):
     params: dict[str, Any] | None = None
 
 
+    def populate(
+        self,
+        synth_path: Path,
+        synth_shape: tuple[int, int],
+        params: dict[str, Any],
+    ) -> None:
+        """Record synthetic data generation results."""
+        self.synth_path = synth_path
+        self.synth_shape = synth_shape
+        self.params = params.copy()
+
+
 class EvalReport(BaseModel):
     """Evaluation metrics with plots comparing real and synthetic data for report."""
     attack: AttackMetrics | None = None
     syndat: SyndatMetrics | None = None
     plots: dict[str, list[Path]] = Field(default_factory=dict)
+
+
+    def populate(
+        self,
+        syndat: SyndatMetrics,
+        attack: AttackMetrics,
+    ) -> None:
+        """Record fidelity and privacy evaluation results."""
+        self.syndat = syndat
+        self.attack = attack
 
 
 class ReviewReport(BaseModel):
@@ -61,12 +144,26 @@ class ReviewReport(BaseModel):
     rationale: str | None = None
     # user_decision - finish | revise
     # additional details...
+    def populate(self, agent_decision: AgentEval) -> None:
+        """Record the agent's evaluation and recommendations."""
+        self.problem_columns = agent_decision.problem_columns.copy()
+        self.status = agent_decision.status
+        self.recommendation = agent_decision.recommendation
+        self.rationale = agent_decision.rationale
 
 
 class UpdatePlanReport(BaseModel):
     """The plan update that was selected for a subsequent run to be included in the current report.
     """
     selected_plan_updates: dict = Field(default_factory=dict)
+
+
+    def populate(self, update_plan: dict[str, Any]) -> None:
+        """Record the selected workflow revisions."""
+        self.selected_plan_updates = {
+            key: value.copy() if key == "update_params" else value.model_dump()
+            for key, value in update_plan.items()
+        }
 
 
 class Report(BaseModel):
@@ -78,6 +175,26 @@ class Report(BaseModel):
     review: ReviewReport = Field(default_factory=ReviewReport)
     update: UpdatePlanReport = Field(default_factory=UpdatePlanReport)
     revisions: list = Field(default_factory=list)
+
+
+    def populate_split(
+        self,
+        train: pd.DataFrame,
+        test: pd.DataFrame,
+        split_method: str,
+    ) -> None:
+        """Record the train/test split method and dataset dimensions."""
+        self.input.populate_split( # pylint: disable=no-member
+            train_shape=train.shape,
+            test_shape=test.shape,
+        )
+        self.prep.split_method = split_method
+
+
+    def populate_missing_after(self, prep_train: pd.DataFrame) -> None:
+        """Record dataset dimensions and missing values after preprocessing."""
+        self.input.prep_train_shape = prep_train.shape
+        self.prep.train_missing_after = int(prep_train.isna().sum().sum())
 
 
 # Note: tabulate package is required for dtype_table.to_markdown(), think if needed/alternative can be used
