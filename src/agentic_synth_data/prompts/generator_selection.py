@@ -15,7 +15,7 @@ def generator_selection_message(
     Current workflow step: Select an appropriate synthetic data generator based on the training 
     dataset characteristics and user preferences.
 
-    Shape: {profile["shape"]}.
+    Shape: {profile["shape"]}
 
     Current synthesis request (including desired synthetic row count):
     {request.model_dump()}
@@ -23,7 +23,7 @@ def generator_selection_message(
     Semantic types:
     {stypes}
 
-    Number of unique values per column: 
+    Number of unique values per column:
     {profile['col_nunique']}
 
     Summary statistics for numerical columns:
@@ -31,7 +31,7 @@ def generator_selection_message(
 
     Correlation method: {profile['corr_method']}
 
-    Correlation between numeric columns:
+    Correlations between numerical columns:
     {profile['num_corr']}
 
     ============================================================
@@ -44,19 +44,13 @@ def generator_selection_message(
     Selection rules:
     - If request["generator"]["name"] is not "auto", retain the requested generator and explain 
     any concerns in "warning".
-    - If request["generator"]["name"] is "auto", select an appropriate generator based on the 
+    - If request["generator"]["name"] is "auto", select an appropriate generator based on 
     dataset characteristics and user preferences.
-    - Consider the user's privacy preferences when selecting a generator.
     - Prioritize differentially private generators when privacy is explicitly prioritized, but do 
     not exclude non-differentially private alternatives unless differential privacy is a strict 
     requirement.
-    - Non-differentially private generators may also produce synthetic data with low empirical 
-    privacy risk.
-    - Differential privacy provides a formal privacy guarantee under its specified conditions but 
-    does not necessarily imply lower empirical privacy risk than every non-differentially private 
-    alternative.
-    - Assess expected generator suitability based on both privacy considerations and dataset 
-    characteristics.
+    - Differential privacy provides a formal privacy guarantee under specified conditions, but 
+    non-differentially private generators may also produce data with low empirical privacy risk.
 
     General selection guidelines:
     - Differentially private, mostly categorical data: PrivBayes.
@@ -66,27 +60,17 @@ def generator_selection_message(
     - These mappings are general guidelines, not strict rules. Justify deviations based on dataset 
     characteristics and privacy requirements.
 
-    Generator selection principles:
-    - There is no universally best generator.
-    - Generator suitability depends on dataset size, feature types, cardinality, generator 
-    limitations and feature dependencies.
-    - Do not assume that differential privacy implies better utility or fidelity.
-    - Do not assume that non-private generators are always preferable.
-    - Differential privacy is one consideration among many and may reduce utility in some datasets.
-    - Select the generator that is expected to provide the best balance between privacy 
-    requirements, fidelity, and utility for this dataset.
-    - Use the dataset characteristics provided above rather than relying solely on generator family 
-    assumptions.
-
     Dataset considerations:
-    - Small datasets may limit the ability of complex generators to learn realistic distributions.
+    - Generator suitability depends on dataset size, feature types, cardinality, feature dependencies, 
+    missingness, and generator limitations.
+    - Small training datasets may limit the ability of complex generators to learn realistic distributions.
     - Datasets with many categorical columns may favor generators designed for discrete relationships.
-    - Strong feature dependencies may favor generators capable of preserving multivariate 
+    - Strong feature dependencies may favor generators capable of modeling multivariate 
     relationships.
     - High-cardinality categorical features may introduce additional modeling challenges.
-    - Differential privacy may introduce a trade-off between privacy protection and statistical 
-    fidelity.
-    - Do not assume a particular generator will achieve better fidelity without empirical evaluation.
+    - Assess suitability based on the available training data, not the requested synthetic sample size.
+    - Consider that subsequent missing value handling may reduce the number of available training samples.
+    - Consider the potential trade-off between differential privacy and statistical fidelity.
 
     ============================================================
     Response requirements
@@ -99,20 +83,14 @@ def generator_selection_message(
     explicitly selected generator.
     - Otherwise, return an empty warning list.
 
-    Rationale requirements:
-    - Reference specific dataset characteristics.
-    - Explain why the selected generator is appropriate relative to the most relevant alternative.
-    - Do not justify a choice solely based on privacy mode.
-    - Justify the expected suitability of the generator based on the available dataset 
-    characteristics.
-    - Focus on expected statistical fidelity, privacy requirements, and dataset characteristics.
+    Rationale and description rules:
+    - Justify the selection using specific training dataset characteristics rather than relying solely 
+    on privacy mode or generator family assumptions.
+    - Focus on expected statistical fidelity and privacy requirements.
+    - Explain the suitability of the selected generator relative to the most relevant alternative.
+    - Provide dataset-specific advantages and disadvantages rather than generic generator characteristics.
     - Do not guarantee fidelity or privacy outcomes before evaluation.
-
-    Description rules:
-    - Provide dataset-specific advantages and disadvantages rather than generic generator 
-    characteristics.
-    - Avoid repetition and unsupported assumptions.
-    - Do not refer to the selection rules.
+    - Avoid repetition, unsupported assumptions, and references to selection rules.
     - Be concise.
 
     Return exactly ONE valid JSON object.
