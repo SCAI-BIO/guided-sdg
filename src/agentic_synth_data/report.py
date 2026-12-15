@@ -309,8 +309,11 @@ The dataset was split into training (80%) and testing (20%) subsets using a rand
 | Prepared training | {report.input.prep_train_shape[0]} rows, {report.input.prep_train_shape[1]} columns |
 
 **Dataset usage:**
+
 - **Original training:** Syndat fidelity evaluation and Anonymeter privacy evaluation.
+
 - **Original testing:** Held-out reference for Anonymeter privacy evaluation.
+
 - **Prepared training:** Synthetic data generation.
 """
 
@@ -338,22 +341,27 @@ def _profile_section(report: Report) -> str:
 The following characteristics were calculated from the original training subset before missing-value handling to inform generator selection.
 
 **Dataset characteristics**
+
 - **Features:** {report.input.train_shape[1]}
+
 - **Highest cardinality:** {highest_cardinality_text}
 
 **Feature cardinality**
 
 The number of unique values per feature (cardinality):
+
 ```python
 {_fmt(profile['col_nunique'])}
 ```
 
 **Summary statistics for numeric values:**
+
 ```python
 {_fmt(profile['num_summary'])}
 ```
 
 **{profile['corr_method'].capitalize()}'s correlation for numeric features:**
+
 ```python
 {_fmt(profile['num_corr'])}
 ```
