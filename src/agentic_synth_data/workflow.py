@@ -826,7 +826,7 @@ class DataGen:
 
         st.divider()
 
-        st.subheader("View syndat plots")
+        st.subheader("View Syndat plots")
 
         with st.spinner("Loading plots..."):
             self.report.evaluate.plots = generate_plots_ui(
