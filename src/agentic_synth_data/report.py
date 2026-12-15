@@ -3,6 +3,7 @@ from pathlib import Path
 import pprint
 from typing import Any
 
+from anonymeter.stats.confidence import PrivacyRisk
 import pandas as pd
 from pydantic import BaseModel, Field
 import streamlit as st
@@ -198,7 +199,310 @@ class Report(BaseModel):
 
 
 # Note: tabulate package is required for dtype_table.to_markdown(), think if needed/alternative can be used
-# possible TODO: break into section pieces, but first determine what the report should look like/sections should look like...
+
+def _fmt(value: Any) -> str:
+    """Format report values for readable output."""
+    return pprint.pformat(value, sort_dicts=False)
+
+
+def _missing_summary(count: int, shape: tuple[int, int]) -> str:
+    """Format missing values as count, total cells, and percentage."""
+    total = shape[0] * shape[1]
+    percentage = f"{count / total:.2%}" if total else "N/A"
+    return f"{count:,} / {total:,} ({percentage})"
+
+
+def _metric_output(label: str, output: str | None) -> str:
+    """Format captured metric calculation output if available."""
+    return f"- **Output ({label}):** {output}" if output else ""
+
+def _report_header(report: Report, version_id: int) -> str:
+    """Create the report title and version information."""
+    parent = (
+        f"; parent_version_{report.input.parent_version}"
+        if report.input.parent_version else ""
+    )
+
+    return f"""# SYNTHETIC DATA GENERATION REPORT
+(version_{version_id}{parent})
+"""
+
+
+def _input_section(report: Report) -> str:
+    """Create the original dataset information section."""
+    assert report.input.path is not None
+    assert report.input.original_shape is not None
+    return f"""## Original dataset
+
+- **Location (path):** `{report.input.path}`
+- **Original shape:** {report.input.original_shape[0]} rows, 
+{report.input.original_shape[1]} columns.
+"""
+
+
+def _missing_markers_section(report: Report) -> str:
+    """Create the missing value marker detection section."""
+    if not report.prep.missing_markers_detected:
+        return ""
+
+    return f"""### Missing value marker detection
+
+**Detected markers:**
+```python
+{_fmt(report.prep.missing_markers_detected)}
+```
+
+**Replaced markers:**
+```python
+{_fmt(report.prep.missing_markers_replaced)}
+```
+"""
+
+
+def _dtypes_section(report: Report) -> str:
+    """Create the Python and semantic data type section."""
+    dtype_table = pd.DataFrame({
+        "Feature": report.prep.stypes.keys(),
+        "Data type": [report.prep.dtypes[col] for col in report.prep.stypes],
+        "Semantic type": report.prep.stypes.values(),
+    })
+
+    return f"""### Data types
+
+{dtype_table.to_markdown(index=False)}
+"""
+
+
+def _split_section(report: Report) -> str:
+    """Create the train/test split information section."""
+    split_method = report.prep.split_method
+
+    if split_method == "missing_stratified":
+        split_description = (
+            "Stratification based on missingness was performed using the proportion of missing "
+            "values per row. Rows with identical proportions were assigned to the same stratum. "
+            "When stratification was infeasible, random sampling was used instead."
+        )
+    else:
+        split_description = (
+            "Random sampling was used because stratification based on missingness proportions was "
+            "not feasible for the dataset."
+        )
+
+    assert report.prep.split_method is not None
+    assert report.input.train_shape is not None
+    assert report.input.test_shape is not None
+    assert report.input.prep_train_shape is not None
+
+    return f"""### Train/test split information
+
+The dataset was split into training (80%) and testing (20%) subsets using a random seed of 42.
+
+**Splitting method:** {format_option(split_method).capitalize()}
+
+- Description: {split_description}
+
+| Dataset | Shape |
+|---|---|
+| Training | {report.input.train_shape[0]} rows, {report.input.train_shape[1]} columns |
+| Testing | {report.input.test_shape[0]} rows, {report.input.test_shape[1]} columns |
+| Prepared training | {report.input.prep_train_shape[0]} rows, {report.input.prep_train_shape[1]} columns |
+
+**Dataset usage:**
+- **Original training:** Syndat fidelity evaluation and Anonymeter privacy evaluation.
+- **Original testing:** Held-out reference for Anonymeter privacy evaluation.
+- **Prepared training:** Synthetic data generation.
+"""
+
+
+def _profile_section(report: Report) -> str:
+    """Create the training dataset profile section."""
+    profile = report.prep.profile
+
+    cardinalities = {
+        col: values["n_unique"] for col, values in profile["col_nunique"].items()
+    }
+
+    highest_cardinality = sorted(
+        cardinalities.items(), key=lambda item: item[1], reverse=True,
+    )[:2]
+
+    highest_cardinality_text = ", ".join(
+        f"`{col}` ({count} unique values)" for col, count in highest_cardinality
+    )
+
+    assert report.input.train_shape is not None
+
+    return f"""### Training data profile
+
+The following characteristics were calculated from the original training subset before missing-value handling to inform generator selection.
+
+**Dataset characteristics**
+- **Features:** {report.input.train_shape[1]}
+- **Highest cardinality:** {highest_cardinality_text}
+
+**Feature cardinality**
+
+The number of unique values per feature (cardinality):
+```python
+{_fmt(profile['col_nunique'])}
+```
+
+**Summary statistics for numeric values:**
+```python
+{_fmt(profile['num_summary'])}
+```
+
+**{profile['corr_method'].capitalize()}'s correlation for numeric features:**
+```python
+{_fmt(profile['num_corr'])}
+```
+"""
+
+
+def _missing_handling_section(report: Report, request: SynthesisRequest) -> str:
+    """Create the missing value handling section."""
+    assert report.prep.train_missing_before is not None
+    assert report.prep.train_missing_after is not None
+    assert report.prep.test_missing is not None
+    assert report.input.train_shape is not None
+    assert report.input.prep_train_shape is not None
+    assert report.input.test_shape is not None
+
+    train_before = report.prep.train_missing_before
+    train_after = report.prep.train_missing_after
+    test_missing = report.prep.test_missing
+    return f"""### Missing-value handling
+
+**Selected method:** {request.missing_values.mode}
+
+| Dataset | Missing values |
+|---|---|
+| Train (before handling) | {_missing_summary(train_before, report.input.train_shape)} |
+| Train (after handling) | {_missing_summary(train_after, report.input.prep_train_shape)} |
+| Test (untreated) | {_missing_summary(test_missing, report.input.test_shape)} |
+
+**Total remaining in prepared training:** {train_after:,} missing values.
+
+**Note:** Missing-value handling was applied only to the training dataset. The original testing dataset was retained for privacy evaluation.
+"""
+
+
+def _preprocessing_section(report: Report, request: SynthesisRequest) -> str:
+    """Assemble the preprocessing section of the report."""
+    sections = [
+        "## Preprocessing",
+        _missing_markers_section(report),
+        _dtypes_section(report),
+        _split_section(report),
+        _profile_section(report),
+        _missing_handling_section(report, request),
+    ]
+
+    return "\n\n".join(section.strip() for section in sections if section)
+
+
+def _generation_section(report: Report, request: SynthesisRequest) -> str:
+    """Create the synthetic data generation section."""
+    assert report.gen.prep_path is not None
+    assert report.gen.synth_path is not None
+    assert report.gen.synth_shape is not None
+    return f"""## Synthetic data generation
+
+**Chosen generator:** {request.generator.name}
+
+**Parameters:** {report.gen.params}
+
+**Prepared dataset path:** `{report.gen.prep_path}`
+
+**Synthetic dataset path:** `{report.gen.synth_path}`
+
+**Synthetic shape:** {report.gen.synth_shape[0]} rows, {report.gen.synth_shape[1]} columns.
+"""
+
+
+def _fidelity_section(report: Report) -> str:
+    """Create the statistical fidelity evaluation section."""
+    syndat = report.evaluate.syndat
+
+    assert syndat is not None
+
+    output = syndat.output_messages
+
+    assert syndat is not None
+
+    return f"""### Statistical fidelity (Syndat)
+
+**Jensen-Shannon Distance:**
+```python
+{_fmt(syndat.jsd)}
+```
+{_metric_output("Jensen-Shannon Distance", output.jsd)}
+
+**Normalized correlation difference:** {syndat.norm_corr_diff}
+
+{_metric_output("Normalized correlation difference", output.norm_corr_diff)}
+
+**Discriminator AUC:** {syndat.discrim_auc}
+
+{_metric_output("Discriminator AUC", output.discrim_auc)}
+"""
+
+
+def _privacy_metric(label: str, risk: PrivacyRisk | None, output: str | None) -> str:
+    """Format an individual privacy risk estimate and its confidence interval."""
+    if risk is None:
+        return f"""**{label}:** N/A
+
+{_metric_output(label, output)}
+"""
+
+    return f"""**{label}:** {round(risk.value, 4)}
+- **Confidence interval:** {round(risk.ci[0], 4)} – {round(risk.ci[1], 4)}
+
+{_metric_output(label, output)}
+"""
+
+
+def _privacy_section(report: Report) -> str:
+    """Create the empirical privacy risk evaluation section."""
+    attack = report.evaluate.attack
+
+    assert attack is not None
+
+    output = attack.output_messages
+
+    sections = [
+        "### Empirical privacy risk (Anonymeter)",
+        _privacy_metric("Singling out risk", attack.singling_out, output.singling_out),
+        _privacy_metric("Inference risk", attack.inference, output.inference),
+        _privacy_metric("Linkability risk", attack.linkability, output.linkability),
+    ]
+
+    return "\n\n".join(section.strip() for section in sections)
+
+
+def _evaluation_section(report: Report) -> str:
+    """Assemble the synthetic data evaluation section."""
+    sections = [
+        "## Synthetic data evaluation", _fidelity_section(report), _privacy_section(report),
+    ]
+
+    return "\n\n".join(section.strip() for section in sections)
+
+
+def _review_section(report: Report) -> str:
+    """Create the agent evaluation and recommendation section."""
+    assert report.review.status is not None
+    return f"""## Agent review
+
+- **Status:** {format_option(report.review.status)}
+- **Recommendation:** {report.review.recommendation}
+- **Rationale behind the recommendation:** {report.review.rationale}
+- **Problem columns:** {comma_sep(report.review.problem_columns)}
+"""
+
+
 def write_report(
     report: Report, request: SynthesisRequest, data_path: str, version_id: int,
 ) -> None:
@@ -218,226 +522,17 @@ def write_report(
 
     output_path = output_dir / output_filename
 
-    parent = (
-        f"; parent_version_{report.input.parent_version}"
-        if report.input.parent_version else ""
-    )
+    sections = [
+        _report_header(report, version_id),
+        _input_section(report),
+        _preprocessing_section(report, request),
+        _generation_section(report, request),
+        _evaluation_section(report),
+        _review_section(report),
+    ]
 
-    dtype_table = pd.DataFrame({
-        "Feature": report.prep.stypes.keys(),
-        "Data type": [report.prep.dtypes[col] for col in report.prep.stypes.keys()],
-        "Semantic type": report.prep.stypes.values(),
-    })
+    content = "\n\n".join(section.strip() for section in sections if section)
 
-    def fmt(value):
-        return pprint.pformat(value, sort_dicts=False)
-
-    split_method = report.prep.split_method
-
-    if split_method == "missing_stratified":
-        split_description = (
-            "Stratification based on missingness was performed using the proportion of missing "
-            "values per row. Rows with identical proportions were assigned to the same stratum. "
-            "When stratification was infeasible, random sampling was used instead."
-        )
-    else:
-        split_description = (
-            "Random sampling was used because stratification based on missingness proportions was "
-            "not feasible for the dataset."
-        )
-    missing_markers = ""
-    if report.prep.missing_markers_detected:
-        missing_markers = f"""
-Missing value marker detection
-
-Detected markers:
-```python
-{fmt(report.prep.missing_markers_detected)}
-```
-
-Replaced markers:
-```python
-{fmt(report.prep.missing_markers_replaced)}
-```
-"""
-    # Syndat and Anonymeter metrics
-    syndat = report.evaluate.syndat
-    attack = report.evaluate.attack
-    syndat_output = syndat.output_messages
-    attack_output = attack.output_messages
-
-    jsd_output = (
-        f"- **Output (Jensen-Shannon Distance):** {syndat_output.jsd}" if syndat_output.jsd else ""
-    )
-    norm_corr_diff_output = (
-        f"- **Output (Normalized correlation difference):** {syndat_output.norm_corr_diff}"
-        if syndat_output.norm_corr_diff else ""
-    )
-    discrim_auc_output = (
-        f"- **Output (Discriminator AUC):** {syndat_output.discrim_auc}" 
-        if syndat_output.discrim_auc else ""
-    )
-    singling_out_output = (
-        f"- **Output (Singling out risk):** {attack_output.singling_out}"
-        if attack_output.singling_out else ""
-    )
-    inference_output = (
-        f"- **Output (Inference risk):** {attack_output.inference}"
-        if attack_output.inference else ""
-    )
-    linkability_output = (
-        f"- **Output (Linkability risk):** {attack_output.linkability}"
-        if attack_output.linkability else ""
-    )
-
-    def missing_summary(count: int, shape: tuple[int, int]) -> str:
-        """Format missing values as count, total cells, and percentage."""
-        total = shape[0] * shape[1]
-        percentage = f"{count / total:.2%}" if total else "N/A"
-        return f"{count:,} / {total:,} ({percentage})"
-
-    train_before = report.prep.train_missing_before
-    train_after = report.prep.train_missing_after
-
-    test_missing = report.prep.test_missing
-
-    cardinalities = {
-        col: values["n_unique"] for col, values in report.prep.profile["col_nunique"].items()
-    }
-
-    highest_cardinality = sorted(
-        cardinalities.items(), key=lambda item: item[1], reverse=True,
-    )[:2]
-
-    highest_cardinality_text = ", ".join(
-        f"`{col}` ({count} unique values)" for col, count in highest_cardinality
-    )
-
-    # Main structure of the report and information content
-    content = f"""# SYNTHETIC DATA GENERATION REPORT
-(version_{version_id}{parent})
-
-### Information about the original (input) dataset:
-- **Location (path):** `{report.input.path}`
-
-- **Original shape:** {report.input.original_shape[0]} rows, {report.input.original_shape[1]} columns.
-
-## Preprocessing:
-{missing_markers}
-
-### Data types
-{dtype_table.to_markdown()}
-
-### Train/test split information
-The dataset was split into training (80%) and testing (20%) subsets using a random seed of 42.
-
-**Splitting method:** {format_option(split_method).capitalize()}
-- Description: {split_description}
-
-| Dataset | Shape |
-|---|---|
-| Training | {report.input.train_shape[0]} rows, {report.input.train_shape[1]} columns |
-| Testing | {report.input.test_shape[0]} rows, {report.input.test_shape[1]} columns |
-| Prepared training | {report.input.prep_train_shape[0]} rows, {report.input.prep_train_shape[1]} columns |
-
-**Dataset usage:**
-- **Original training:** Syndat fidelity evaluation and Anonymeter privacy evaluation.
-- **Original testing:** Held-out reference for Anonymeter privacy evaluation.
-- **Prepared training:** Synthetic data generation.
-
-### Training data profile
-
-The following characteristics were calculated from the original training subset before missing-value handling to inform generator selection.
-
-**Dataset characteristics**
-- **Features:** {report.input.train_shape[1]}
-- **Highest cardinality:** {highest_cardinality_text}
-
-**Feature cardinality**
-
-The number of unique values per feature (cardinality):
-```python
-{fmt(report.prep.profile['col_nunique'])}
-```
-
-**Summary statistics for numeric values:**
-```python
-{fmt(report.prep.profile['num_summary'])}
-```
-
-**{report.prep.profile['corr_method'].capitalize()}'s correlation for numeric features:**
-```python
-{fmt(report.prep.profile['num_corr'])}
-```
-
-### Missing-value handling
-
-**Selected method:** {request.missing_values.mode}
-
-| Dataset | Missing values |
-|---|---|
-| Training (before handling) | {missing_summary(train_before, report.input.train_shape)} |
-| Training (after handling) | {missing_summary(train_after, report.input.prep_train_shape)} |
-| Testing (untreated) | {missing_summary(test_missing, report.input.test_shape)} |
-
-**Total remaining in prepared training:** {train_after:,} missing values.
-
-**Note:** Missing-value handling was applied only to the training dataset.
-The original testing dataset was retained for privacy evaluation.
-
-### Generation:
-**Chosen generator:** {request.generator.name}
-
-**Parameters:** {report.gen.params}
-
-**Prepared dataset path:** `{report.gen.prep_path}`
-
-**Synthetic dataset path:** `{report.gen.synth_path}`
-
-**Synthetic shape:** {report.gen.synth_shape[0]} rows, {report.gen.synth_shape[1]} columns.
-
-### Results:
-**Jensen-Shannon Distance:**
-```python
-{fmt(syndat.jsd)}
-```
-{jsd_output}
-
-**Normalized correlation difference:** {syndat.norm_corr_diff}
-
-{norm_corr_diff_output}
-
-**Discriminator AUC:** {syndat.discrim_auc}
-
-{discrim_auc_output}
-
----
-
-**Singling out risk:** {round(attack.singling_out.value, 4)}
-- **Confidence interval:** {round(attack.singling_out.ci[0], 4)} – {round(attack.singling_out.ci[1], 4)}
-
-{singling_out_output}
-
-**Inference risk:** {round(attack.inference.value, 4)}
-- **Confidence interval:** {round(attack.inference.ci[0], 4)} – {round(attack.inference.ci[1], 4)}
-
-{inference_output}
-
-**Linkability risk:** {round(attack.linkability.value, 4)}
-- **Confidence interval:** {round(attack.linkability.ci[0], 4)} – {round(attack.linkability.ci[1], 4)}
-
-{linkability_output}
-
-### Agent review:
-
-- **Status:** {format_option(report.review.status)}
-
-- **Recommendation:** {report.review.recommendation}
-
-- **Rationale behind the recommendation:** {report.review.rationale}
-
-- **Problem columns:** {comma_sep(report.review.problem_columns)}
-"""
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(content)
 
