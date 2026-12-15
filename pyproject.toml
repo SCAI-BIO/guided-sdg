@@ -23,7 +23,6 @@ dependencies = [
     "syndat @ git+https://github.com/SCAI-BIO/syndat.git@v0.13.12",
     "matplotlib-inline>=0.2.2",
     "ipykernel>=7.2.0",
-    "numba>=0.67,<0.68",
     "anonymeter>=1.1.0",
     "ipywidgets>=8.1.8",
     "streamlit>=1.64.0",
@@ -33,6 +32,7 @@ dependencies = [
     "numpy==1.26.4",
     "langchain-ollama>=1.1.0",
     "sdv>=1.18.0",
+    "numba>=0.67,<0.68",
 ]
 
 [dependency-groups]
