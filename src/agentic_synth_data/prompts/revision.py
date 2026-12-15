@@ -6,7 +6,7 @@ from agentic_synth_data.schemas.synthesis_request import SynthesisRequest
 from agentic_synth_data.utils import GENERATORS_SUPPORTING_MISSING_VALUES, GeneratorName
 
 
-def revision_message(
+def revision_prompt(
     request: SynthesisRequest, report: Report, agent_decision: AgentEval,
 ) -> str:
     """Remind agent of all steps taken so far the latest attempt in the workflow and other outputs
@@ -119,7 +119,7 @@ def revision_message(
     """)
 
 
-def parameter_revision_message(selected_mechanism: GeneratorName) -> str:
+def parameter_revision_prompt(selected_mechanism: GeneratorName) -> str:
     return dedent(f"""
     The following generator has been selected {selected_mechanism}.
 
@@ -144,7 +144,7 @@ def parameter_revision_message(selected_mechanism: GeneratorName) -> str:
     """)
 
 
-def missing_revision_message(request: SynthesisRequest) -> str:
+def missing_revision_prompt(request: SynthesisRequest) -> str:
     return dedent(f"""
     The workflow should be revised. A generator was selected that does not allow for missing values.
 

@@ -77,7 +77,7 @@ def test_stype_inference_invalid(semantic_types):
 # prepare_for_syndat
 # ============================================================================
 
-def test_prepare_for_syndat(datasets, semantic_types):
+def test_prepare_for_syndat(datasets, semantic_types, expected_dtypes):
     real, synth = datasets
 
     # Introduce storage types requiring numerical conversion.

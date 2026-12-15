@@ -18,7 +18,7 @@ from agentic_synth_data.utils import (
     SemanticTypes, calculate_delta, df_formatter_st, display_delta_caption, format_response,
     info_helper_message, invoke_agent, comma_sep,
 )
-from agentic_synth_data.prompts.evaluation import attack_column_selection_message
+from agentic_synth_data.prompts.evaluation import attack_column_selection_prompt
 
 
 # ============================================================================
@@ -223,7 +223,7 @@ def calculate_attack_metrics(
 
     # TODO: add agent column selection caching to verify only saved once
     cols = invoke_agent(
-        prompt=attack_column_selection_message(stypes=stypes),
+        prompt=attack_column_selection_prompt(stypes=stypes),
         model_cls=AttackColumns,
         agent=agent,
         config=config,
@@ -350,7 +350,7 @@ def calculate_attack_metrics_ui(
     if plan_key not in st.session_state:
         with st.spinner("Agent is selecting columns to calculate metrics..."):
             st.session_state[plan_key] = invoke_agent(
-                prompt=attack_column_selection_message(stypes=stypes),
+                prompt=attack_column_selection_prompt(stypes=stypes),
                 model_cls=AttackColumns,
                 agent=agent,
                 config=config,
@@ -712,7 +712,7 @@ def show_anonymeter_warning_ui(output: str) -> None:
 
     if start != -1:
         warning_summary = output[start:].replace(
-            "UserWarning", ":orange-background[:orange[:material/error: **UserWarning**]]"
+            "UserWarning:", ":orange-background[:orange[:material/error: **UserWarning:**]]"
         )
 
         with st.expander(round_output_floats(warning_summary)):

@@ -7,7 +7,7 @@ import pyinputplus as pyip
 import streamlit as st
 
 from agentic_synth_data.prompts.generator_selection import (
-    generator_selection_message, generator_review_message,
+    generator_selection_prompt, generator_review_prompt,
 )
 from agentic_synth_data.schemas.generator import SelectGenerator
 from agentic_synth_data.utils import (
@@ -203,12 +203,12 @@ def select_generator(
     )
 
     while not choice_confirmed:
-        message = generator_selection_message(
+        message = generator_selection_prompt(
             request=request, stypes=stypes, profile=profile,
         )
 
         if selected_mechanism is not None:
-            message += generator_review_message(selected_mechanism)
+            message += generator_review_prompt(selected_mechanism)
 
         if feedback_hist:
             message += "\n\nUser feedback so far:\n" + "\n".join(feedback_hist)
@@ -295,7 +295,7 @@ def select_generator_ui(
         st.session_state.generator_feedback_hist = []
 
     if "generator_plan" not in st.session_state:
-        message = generator_selection_message(
+        message = generator_selection_prompt(
             request=request,
             stypes=stypes,
             profile=profile,
@@ -304,7 +304,7 @@ def select_generator_ui(
         selected_mechanism = st.session_state.get("pending_generator_review")
 
         if selected_mechanism is not None:
-            message += generator_review_message(selected_mechanism)
+            message += generator_review_prompt(selected_mechanism)
 
         feedback_hist = st.session_state.generator_feedback_hist
 

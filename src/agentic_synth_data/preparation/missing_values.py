@@ -12,7 +12,7 @@ from agentic_synth_data.utils import (
     CategoricalChoiceAuto, NumericalChoiceAuto, format_option, format_response, info_helper_message,
     invoke_agent, display_synthesis_request, SemanticTypes,
 )
-from agentic_synth_data.prompts.missing_value import missing_value_prompt, missing_feedback
+from agentic_synth_data.prompts.missing_value import missing_value_prompt, missing_feedback_prompt
 from agentic_synth_data.schemas.missing_values import MissingHandling
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest, ImputationConfig
 
@@ -386,7 +386,7 @@ def handle_missing_values(
                 current_prompt = prompt
 
             else:
-                current_prompt = missing_feedback(prompt, feedback)
+                current_prompt = missing_feedback_prompt(prompt, feedback)
                 print("Waiting for agent response...")
 
             missing_plan = invoke_agent(
@@ -632,7 +632,7 @@ def handle_missing_values_ui(
                 )
 
                 if st.button("Submit feedback", key="missing_handling_feedback_submit",):
-                    current_prompt = missing_feedback(prompt, feedback)
+                    current_prompt = missing_feedback_prompt(prompt, feedback)
 
                     with st.spinner("Agent is updating suggestion..."):
                         missing_plan = invoke_agent(
