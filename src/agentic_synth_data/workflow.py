@@ -89,7 +89,7 @@ class DataGen:
 
         # Dataframes
         self.source: pd.DataFrame # Input data (optional: with marker replacement)
-        self.selected: pd.DataFrame # Handled dtypes with specified covariates
+        self.selected: pd.DataFrame # Handled dtypes with specified features
         self.train: pd.DataFrame # Initial train split of selected
         self.test: pd.DataFrame # Initial test split of selected
         self.prep_train: pd.DataFrame | None = None # Preprocessed train split (for generator input)
@@ -173,10 +173,10 @@ class DataGen:
     def _select_features_and_split(
         self, df: pd.DataFrame, selected_cols: list[str],
     ) -> pd.DataFrame:
-        """Apply covariate selection, update metadata, and create the train/test split."""
+        """Apply feature selection, update metadata, and create the train/test split."""
         self.selected = df[selected_cols].copy()
 
-        # Retain metadata for selected covariates only
+        # Retain metadata for selected features only
         self.report.prep.retain_selected_features(selected_cols)
 
         # Create train/test split
@@ -220,7 +220,7 @@ class DataGen:
 
         self.report.prep.populate_dtypes(dtypes=dtypes, stypes=stypes,)
 
-        # iii. Select covariates
+        # iii. Select features
         # TODO: Implement column selection here.
         selected_cols = dtype_handled_df.columns.to_list()
 
@@ -318,7 +318,7 @@ class DataGen:
 
         st.divider()
 
-        # iii. Select covariates
+        # iii. Select feature
         st.subheader("Feature exclusion")
 
         st.write(
@@ -332,7 +332,7 @@ class DataGen:
             label="**Select features**",
             options=cols,
             default=cols,
-            key="selected_covariates",
+            key="selected_features",
         )
 
         if not selected_cols:
