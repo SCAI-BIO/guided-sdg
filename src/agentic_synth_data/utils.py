@@ -1,14 +1,15 @@
 from io import BytesIO
 import os
+from shutil import which
 import textwrap
-from typing import Any, Literal, Optional, TypeVar, overload
+from typing import Any, Literal, TypeVar, overload
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from langchain_core.runnables import RunnableConfig
 import pandas as pd
 from pandas.io.formats.style import Styler
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from langgraph.graph.state import CompiledStateGraph
 import streamlit as st
 import st_yled
@@ -30,6 +31,24 @@ OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", PROJECT_ROOT / "output"))
 
 # Base URL of the synthetic-data-release sidecar service.
 SDR_URL = os.environ.get("SDR_URL", "http://localhost:8000")
+
+
+def detect_container_runtime() -> str:
+    """Detect an available container runtime, prioritizing Podman.
+
+    Returns:
+        str: Name of the available container runtime.
+
+    Raises:
+        RuntimeError: If neither Podman nor Docker is available.
+    """
+    for runtime in ("podman", "docker"):
+        if which(runtime) is not None:
+            return runtime
+
+    raise RuntimeError(
+        "No supported container runtime found. Please install either Podman or Docker."
+    )
 
 
 # ============================================================================
@@ -86,6 +105,9 @@ type CategoricalChoiceAuto = Literal["auto", "most_frequent", "constant",]
 
 type NumericalChoiceAuto = Literal["auto", "mean", "median", "most_frequent",]
 
+GENERATORS_SUPPORTING_MISSING_VALUES = {
+    "PrivBayes", "BayesianNet", "CTGAN_sdv", "TVAE", "GaussianCopula",
+}
 
 # ============================================================================
 # General display helpers
@@ -184,13 +206,13 @@ def display_synthesis_request(request: "SynthesisRequest") -> None:
         Args:
             request (SynthesisRequest): User preferences for data synthesis.
     """
-    print(f"\nSample size mode: {request.sample_size.mode}")
+    print(f"\nSample size mode: {format_option(request.sample_size.mode)}")
 
     if request.sample_size.fixed_value is not None:
         print(f"Sample size: {request.sample_size.fixed_value}")
 
     print(
-        f"Privacy mode: {request.privacy.mode}\n"
+        f"Privacy mode: {format_option(request.privacy.mode)}\n"
         f"Generator: {request.generator.name}\n"
         f"Missing value handling: {request.missing_values.mode}"
     )
@@ -203,6 +225,19 @@ def display_synthesis_request(request: "SynthesisRequest") -> None:
             "- Numerical strategy: "
             f"{format_option(request.missing_values.impute.numerical_strategy)}"
         )
+
+
+def step(name: str, space: bool = True) -> None:
+    """Display the name of the current step reached.
+
+    Args:
+        name (str): Name of the step.
+        space (bool): Whether the step needs spaces for readability. Defaults to True.
+    """
+    if space:
+        print("\n\n")
+
+    print("=" * 25 + f"[STEP: {name}]" + "=" * 25)
 
 
 # ============================================================================
@@ -366,7 +401,7 @@ def display_downloads_ui(version_id: int) -> None:
     version = st.session_state.revision_history.get(version_id)
 
     if version is None:
-        st.warning(f"Version {version_id} was not found.")
+        st.warning(f"**Warning:** Version {version_id} was not found.")
         return
 
     data_name = Path(version.data_path).stem
@@ -447,17 +482,17 @@ def display_delta_caption(previous_value: float | None) -> None:
 def parse_json(
     plan: str,
     model_cls: type[T],
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     root: bool = False,
     ui: bool = False,
 ) -> T | SemanticTypes:
-    """If agent fails to correctly format JSON response, prompts to try again.
+    """Validate agent JSON response and attempt to repair failed outputs (3 maximum attempts).
 
     Args:
         plan (str): The agent output.
         model_cls (type[T]): Pydantic model class used to validate JSON response.
-        agent (Optional[CompiledStateGraph]): LangGraph agent.
+        agent (CompiledStateGraph): LangGraph agent.
         config (RunnableConfig): Configuration passed to the agent during invocation.
         root (bool, optional): Whether to return the root value (only necessary for 
             `semantic_type_handling()`). Defaults to False.
@@ -466,37 +501,44 @@ def parse_json(
     Returns:
         T: Validated instance of the specified Pydantic model.
     """
-    try:
-        result = model_cls.model_validate_json(plan)
+    max_attempts = 3
+    current_plan = plan
 
-    except Exception as error:
-        message = "Agent response could not be parsed. Asking agent to repair the response..."
+    for attempt in range(1, max_attempts + 1):   
+        try:
+            result = model_cls.model_validate_json(current_plan)
+            return result.root if root else result # root: semantic_type_handling differs
 
-        if ui:
-            with st.expander("Agent JSON response"): # NOTE: this display will likely be temporary
-                st.code(
-                    "\n".join(
-                        f"{i}: {line}"
-                        for i, line in enumerate(plan.splitlines(), 1)
-                    ),
-                    language="json",
-                )
+        except ValidationError as error:
+            if attempt == max_attempts:
+                raise
 
-        else:
-            print(f"\n{message}\nError: {type(error).__name__}: {error}")
+            message = (
+                f"Agent response could not be parsed (attempt: {attempt}/{max_attempts}). "
+                "Requesting agent to repair its response..."
+            )
 
-        repair_prompt = json_repair_prompt(error, plan, model_cls)
+            if ui:
+                with st.expander("Agent JSON response"): # NOTE: full display may be temporary
+                    st.code(
+                        "\n".join(
+                            f"{i}: {line}"
+                            for i, line in enumerate(current_plan.splitlines(), 1)
+                        ),
+                        language="json",
+                    )
 
-        repair_raw = agent.invoke(
-            {"messages": [{"role": "system", "content": repair_prompt,}]},
-            config=config,
-        )
+            else:
+                print(f"\n{message}\nError: {type(error).__name__}: {error}")
 
-        repaired_plan = extract_output(repair_raw)
+            repair_prompt = json_repair_prompt(error, current_plan, model_cls)
 
-        result = model_cls.model_validate_json(repaired_plan)
+            repair_raw = agent.invoke(
+                {"messages": [{"role": "system", "content": repair_prompt,}]},
+                config=config,
+            )
 
-    return result.root if root else result # root: semantic_type_handling has a different structure
+            current_plan = extract_output(repair_raw)
 
 
 def extract_output(raw_message: dict) -> str:
@@ -521,7 +563,7 @@ def extract_output(raw_message: dict) -> str:
 def invoke_agent(
     prompt: str,
     model_cls: type[T],
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     root: Literal[False] = False,
     ui: bool = False,
@@ -532,7 +574,7 @@ def invoke_agent(
 def invoke_agent(
     prompt: str,
     model_cls: type[T],
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     root: Literal[True],
     ui: bool = False,
@@ -542,7 +584,7 @@ def invoke_agent(
 def invoke_agent(
     prompt: str,
     model_cls: type[T],
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
     root: bool = False,
     ui: bool = False,
@@ -552,7 +594,7 @@ def invoke_agent(
     Args:
         prompt (str): Message sent to the agent.
         model_cls (type[T]): Pydantic model class used to validate JSON response.
-        agent (Optional[CompiledStateGraph]): LangGraph agent.
+        agent (CompiledStateGraph): LangGraph agent.
         config (RunnableConfig): Configuration passed to the agent during invocation.
         root (bool): Whether to return the root value (only necessary for 
             `semantic_type_handling()`). Defaults to False.

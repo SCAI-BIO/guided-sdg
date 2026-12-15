@@ -3,10 +3,10 @@ from textwrap import dedent
 from agentic_synth_data.report import Report
 from agentic_synth_data.schemas.agent_evaluation import AgentEval
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest
-from agentic_synth_data.utils import GeneratorName
+from agentic_synth_data.utils import GENERATORS_SUPPORTING_MISSING_VALUES, GeneratorName
 
 
-def revision_message(
+def revision_prompt(
     request: SynthesisRequest, report: Report, agent_decision: AgentEval,
 ) -> str:
     """Remind agent of all steps taken so far the latest attempt in the workflow and other outputs
@@ -26,20 +26,24 @@ def revision_message(
     if request.missing_values.mode is not None:
         missing_handling = dedent(f"""
             Missing value handling:
-            - Number of missing values before: {report.prep.missing_before}
-            - Number of missing values after: {report.prep.missing_after}
+            Number of missing values before:
+            - Train set: {report.prep.train_missing_before}
+            - Test set: {report.prep.test_missing}
+
+            Number of missing values after:
+            - Train set: {report.prep.train_missing_after}
 
             Type of missing value handling applied:
             {request.missing_values.model_dump()}
         """)
 
     else:
-        if report.prep.missing_before == 0:
+        if report.prep.train_missing_before == 0:
             missing_handling = (
                 "- Missing value handling was not applied, no missing values present."
             )
 
-        if request.generator.name in ["PrivBayes", "BayesianNet"]:
+        if request.generator.name in GENERATORS_SUPPORTING_MISSING_VALUES:
             missing_handling = (
                 "- Missing value handling was not applied, the generator used "
                 "allows for missing values."
@@ -51,8 +55,8 @@ def revision_message(
     return dedent(f"""
     The workflow should be revised. For now, only start with generator selection.
     Input dataframe shape: {report.input.original_shape}
-    Prepared dataframe shape (used as an input for generating synthetic data): {
-        report.input.prepared_shape
+    Prepared training set shape (used as an input for generating synthetic data): {
+        report.input.prep_train_shape
     }
     - Note: shape will only be lower than input if missing values are not handled.
     Synthetic dataframe shape: {report.gen.synth_shape}
@@ -117,10 +121,11 @@ def revision_message(
     }}
 
     Give 1 to 3 options.
+    Provide at least one valid revision option. The options list must not be empty.
     """)
 
 
-def parameter_revision_message(selected_mechanism: GeneratorName) -> str:
+def parameter_revision_prompt(selected_mechanism: GeneratorName) -> str:
     return dedent(f"""
     The following generator has been selected {selected_mechanism}.
 
@@ -145,7 +150,7 @@ def parameter_revision_message(selected_mechanism: GeneratorName) -> str:
     """)
 
 
-def missing_revision_message(request: SynthesisRequest) -> str:
+def missing_revision_prompt(request: SynthesisRequest) -> str:
     return dedent(f"""
     The workflow should be revised. A generator was selected that does not allow for missing values.
 
@@ -200,4 +205,5 @@ def missing_revision_message(request: SynthesisRequest) -> str:
     }}
 
     Give 1 to 3 options.
+    Provide at least one valid revision option. The options list must not be empty.
     """)

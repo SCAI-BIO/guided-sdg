@@ -22,7 +22,6 @@ st.write(
 # Evaluation
 gen = st.session_state.gen
 
-with st.spinner("Running evaluation..."):
-    request = gen.evaluate_ui()
+request = gen.evaluate_ui()
 
 page_navigation(back_page="pages/generate.py", next_page="pages/rerun.py",)

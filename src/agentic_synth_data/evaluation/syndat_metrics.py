@@ -10,8 +10,9 @@ import syndat
 
 from agentic_synth_data.ui.helpers import CapturedOutput, StreamlitOutput
 from agentic_synth_data.schemas.syndat import SyndatMetrics, SyndatOutputs, SyndatScores
-from agentic_synth_data.utils import OUTPUT_DIR, calculate_delta, df_formatter_st, \
-    display_delta_caption
+from agentic_synth_data.utils import (
+    OUTPUT_DIR, calculate_delta, df_formatter_st, display_delta_caption,
+)
 
 
 # ============================================================================
@@ -54,7 +55,9 @@ def _calculate_metrics(
 
     distribution_score = syndat.scores.distribution(real=real, synthetic=synth)
 
-    jsd_results["jsd_AVERAGE"] = np.nanmean(list(jsd_results.values())) # In case column to nan
+    jsd_results["jsd_AVERAGE"] = float(
+        np.nanmean(list(jsd_results.values()))
+    ) # In case column to nan
 
     jsd_results = {
         col: round(float(jsd_score), 4)
@@ -120,11 +123,12 @@ def calculate_metrics(real: pd.DataFrame, synth: pd.DataFrame,) -> SyndatMetrics
     Returns:
         SyndatMetrics: Calculated metrics and captured output messages.
     """
-    metrics = _calculate_metrics(real, synth,)
+    metrics = _calculate_metrics(real=real, synth=synth)
 
     # Jensen-Shannon Distances:
-    for col, score in metrics.jsd.items():
-        print(col, score)
+    if metrics.jsd is not None:
+        for col, score in metrics.jsd.items():
+            print(col, score)
 
     # Normalized correlation difference:
     print(f"\nNormalized correlation difference: {metrics.norm_corr_diff}")
@@ -191,7 +195,7 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
             "Measures how well the synthetic dataset preserves the relationships between "
             "features in the original dataset. Higher scores indicate better preservation "
             "of the original correlation structure.",
-            "Click to view output while calculating normalized correlation difference.",
+            "Click to view output while calculating correlation score.",
         ),
         (
             "discrimination",
@@ -199,7 +203,7 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
             "Measures how difficult it is for a classifier to distinguish between real and "
             "synthetic records. Higher scores indicate that the datasets are more difficult "
             "to distinguish.",
-            "Click to view output while calculating discriminator AUC.",
+            "Click to view output while calculating discrimination score.",
         ),
     ]
 
@@ -216,23 +220,28 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
         st.metric(
             label=f"**{metric.capitalize()}**",
-            value=f"{value:.2f}" if value is not None and pd.notna(value) else "N/A",
-            delta=calculate_delta(current=value, previous=prev_value, decimals=2,)
+            # NOTE: Update once Syndat has been corrected (remove `round()`)
+            value=(
+                f"{round(value)} out of 100" if value is not None and pd.notna(value) else "N/A"
+            ),
+            delta=calculate_delta(current=value, previous=prev_value, decimals=0,)
             if value is not None and pd.notna(value) else None,
         )
+
+        if prev_metrics is not None:
+            st.caption("Changes in normalized scores compared to the previous version.")
 
         warning = getattr(metrics.output_messages, output)
 
         if warning:
-            with st.expander(f"**UserWarning:** {warning_message}"):
+            with st.expander(
+                f":orange-background[:orange[:material/error: **UserWarning:**]] {warning_message}"
+            ):
                 st.warning(warning)
 
         st.divider()
 
-    if prev_metrics is not None:
-        st.caption("Changes in normalized scores compared to the previous version.")
-
-    with st.expander("Click to view detailed evaluation metrics"):
+    with st.expander("**Click to view detailed evaluation metrics**"):
         st.write(
             "The synthetic data should resemble the original dataset. We record the following "
             "metrics from Syndat to determine the dataset's fidelity:\n"
@@ -243,52 +252,60 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
         )
 
         # Jensen-Shannon Distances:
-        st.write("#### Jensen-Shannon Distance:")
-        st.write(
-            "Jensen-Shannon Distance (JSD) quantifies the statistical distributions of each "
-            "variable across your real and the synthetic dataset. A value that is closer to 0 "
-            "indicates that the statistical distributions identically match the real and synthetic "
-            "datasets, which is favorable."
-        )
+        if metrics.jsd is not None:
+            st.write("#### Jensen-Shannon Distance:")
+            st.write(
+                "Jensen-Shannon Distance (JSD) quantifies the statistical distributions of each "
+                "variable across your real and the synthetic dataset. A value that is closer to 0 "
+                "indicates that the statistical distributions identically match the real and "
+                "synthetic datasets, which is favorable."
+            )
 
-        jsd_table = pd.DataFrame({
-            "Column": metrics.jsd.keys(),
-            "JSD": metrics.jsd.values(),
-        })
+            jsd_table = pd.DataFrame({
+                "Column": metrics.jsd.keys(),
+                "JSD": metrics.jsd.values(),
+            })
 
-        jsd_table["Status"] = jsd_table["JSD"].apply(
-            lambda x: "High" if x > 0.5
-            else "Low" if x <= 0.1
-            else "Moderate"
-        )
+            jsd_table["Status"] = jsd_table["JSD"].apply(
+                lambda x: "High" if x > 0.5
+                else "Low" if x <= 0.1
+                else "Moderate"
+            )
 
-        styled_jsd_table = (
-            jsd_table.style.map(style_status, subset=["Status"]).format({"JSD": "{:.4f}"})
-        )
+            styled_jsd_table = (
+                jsd_table.style
+                .map(lambda value: style_status(str(value)), subset=["Status"])
+                .format({"JSD": "{:.4f}"})
+            )
 
-        df_formatter_st(styled_jsd_table)
+            df_formatter_st(styled_jsd_table)
 
-        prev_jsd = prev_metrics.jsd["jsd_AVERAGE"] if prev_metrics is not None else None
+            prev_jsd = (
+                prev_metrics.jsd.get("jsd_AVERAGE")
+                if prev_metrics is not None and prev_metrics.jsd is not None
+                else None
+            )
 
-        st.metric(
-            label="**Average Jensen-Shannon Distance**",
-            value=metrics.jsd["jsd_AVERAGE"],
-            delta=calculate_delta(
-                current=metrics.jsd["jsd_AVERAGE"],
-                previous=prev_jsd,
-            ),
-            delta_color="inverse",
-        )
+            st.metric(
+                label="**Average Jensen-Shannon Distance**",
+                value=metrics.jsd["jsd_AVERAGE"],
+                delta=calculate_delta(
+                    current=metrics.jsd["jsd_AVERAGE"],
+                    previous=prev_jsd,
+                ),
+                delta_color="inverse",
+            )
 
-        display_delta_caption(previous_value=prev_jsd)
+            display_delta_caption(previous_value=prev_jsd)
 
-        if metrics.output_messages.jsd:
-            with st.expander(
-                "**UserWarning:** Some variables may have been excluded during computation."
-            ):
-                st.warning(metrics.output_messages.jsd)
+            if metrics.output_messages.jsd:
+                with st.expander(
+                    ":orange-background[:orange[:material/error: **UserWarning:**]] Some variables "
+                    "may have been excluded during computation."
+                ):
+                    st.warning(metrics.output_messages.jsd)
 
-        st.divider()
+            st.divider()
 
         # Normalized correlation difference:
         st.write("#### Normalized correlation difference:")
@@ -316,8 +333,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
         if metrics.output_messages.norm_corr_diff:
             with st.expander(
-                "**UserWarning:** Click to view output while calculating normalized correlation "
-                "difference."
+                ":orange-background[:orange[:material/error: **UserWarning:**]] Click to view "
+                "output while calculating normalized correlation difference."
             ):
                 st.warning(metrics.output_messages.norm_corr_diff)
 
@@ -326,7 +343,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
         # Discriminator AUC:
         if metrics.discrim_auc is None:
             st.warning(
-                "Discriminator AUC cannot be calculated with fewer than 2 synthetic samples."
+                "**Warning:** Discriminator AUC cannot be calculated with fewer "
+                "than 2 synthetic samples."
             )
 
         else:
@@ -353,7 +371,8 @@ def display_metrics_ui(metrics: SyndatMetrics, prev_metrics: SyndatMetrics | Non
 
             if metrics.output_messages.discrim_auc:
                 with st.expander(
-                    "**UserWarning:** Click to view output while calculating discriminator AUC."
+                    ":orange-background[:orange[:material/error: **UserWarning:**]] Click to view "
+                    "output while calculating discriminator AUC."
                 ):
                     st.warning(metrics.output_messages.discrim_auc)
 
@@ -367,13 +386,14 @@ def warn_correlation_encoding(
     integer_encoded: list[str], one_hot_cols: list[str], missing_categories: dict,
 ) -> None:
     """Warn about categorical encoding limitations in correlation plots. Warnings are issued when:
-    1. Categorical features are encoded as integers due to insufficient space (maximum feature count would be exceeded
-        by the addition of all categories as features).
-    2. Categories present in only one dataset are excluded from the correlation heatmaps when their features are one-hot
-        encoded.
+    1. Categorical features are encoded as integers due to insufficient space (maximum feature count
+        would be exceeded by the addition of all categories as features).
+    2. Categories present in only one dataset are excluded from the correlation heatmaps when their
+        features are one-hot encoded.
 
     Args:
-        integer_encoded (list[str]): Categorical features encoded as integers instead of one-hot encoded.
+        integer_encoded (list[str]): Categorical features encoded as integers instead of one-hot
+            encoded.
         one_hot_cols (list[str]): Categorical features selected for one-hot encoding.
         missing_categories (dict): Categories present exclusively in the real or synthetic dataset,
             grouped by feature.
@@ -417,18 +437,23 @@ def warn_correlation_encoding(
 
 
 def encode_for_correlation(
-    real: pd.DataFrame, synth: pd.DataFrame, selected: list[str] | None = None, max_features: int = 200,
+    real: pd.DataFrame,
+    synth: pd.DataFrame,
+    selected: list[str] | None = None,
+    max_features: int = 200,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Encode categorical features in real and synthetic datasets for correlation analysis. 
-    Preserve all original features in the datasets and prioritize lower cardinality categorical features
-    for one-hot encoding when the number of total features does not exceed the maximum number of features.
-    Remaining categorical features are encoded as integers.
+    Preserve all original features in the datasets and prioritize lower cardinality categorical
+    features for one-hot encoding when the number of total features does not exceed the maximum
+    number of features. Remaining categorical features are encoded as integers.
 
     Args:
         real (pd.DataFrame): Original dataset.
         synthetic (pd.DataFrame): Synthetic dataset.
-        selected (dict[str, str] | None, optional): Optional list of features to specifically view. Defaults to None.
-        max_features (int, optional): The maximum number of features in the dataset. Defaults to 200.
+        selected (dict[str, str] | None, optional): Optional list of features to specifically view.
+            Defaults to None.
+        max_features (int, optional): The maximum number of features in the dataset. Defaults to 
+            200.
 
     Returns:
         tuple[pd.DataFrame, pd.DataFrame]: Encoded real and synthetic datasets.
@@ -444,13 +469,13 @@ def encode_for_correlation(
     combined = pd.concat([real[columns], synth[columns]], ignore_index=True,)
 
     categorical = [
-        col for col in columns 
+        col for col in columns
         #if real[col].dtype == str or real[col].dtype == object # NOTE: There was an error due to dtype mismatch
         if (
             pd.api.types.is_bool_dtype(real[col]) or
-            pd.api.types.is_bool_dtype(synth[col]) or
-            not pd.api.types.is_numeric_dtype(real[col]) or
-            not pd.api.types.is_numeric_dtype(synth[col])
+            pd.api.types.is_bool_dtype(synth[col]) or not
+            pd.api.types.is_numeric_dtype(real[col]) or not
+            pd.api.types.is_numeric_dtype(synth[col])
         )
     ]
 
@@ -474,7 +499,7 @@ def encode_for_correlation(
 
     # Prioritize lower cardinality categorical features for one-hot encoding
     one_hot_cols = []
-    
+
     if remaining > 0:
         categorical.sort(key=lambda col: combined[col].nunique(dropna=True))
 
@@ -499,11 +524,11 @@ def encode_for_correlation(
     # Remove one-hot columns for categories missing from either real or synthetic datasets
     drop_cols = [
         f"{col}_{category}"
-        for col in one_hot_cols 
+        for col in one_hot_cols
         for categories in missing_categories.get(col, {}).values()
         for category in categories
     ]
-    
+
     encoded = encoded.drop(columns=drop_cols, errors="ignore")
 
     warn_correlation_encoding(
@@ -598,8 +623,8 @@ def _generate_correlation_plots(real, synth, output_dir: Path, selected: list[st
         real (pd.DataFrame): The original dataset.
         synth (pd.DataFrame): The synthetically generated dataset.
         output_dir (Path): Directory for storing generated correlation plots.
-        selected (list[str] | None, optional): Features to include in the correlation analysis. Defaults
-            to None for selection of all shared features.
+        selected (list[str] | None, optional): Features to include in the correlation analysis.
+            Defaults to None for selection of all shared features.
 
     Returns:
         list[Path]: Paths to the generated correlation plot images.
@@ -620,13 +645,13 @@ def _generate_correlation_plots(real, synth, output_dir: Path, selected: list[st
 # ============================================================================
 
 def style_status(value: str) -> str:
-    """Attribute cell status marker for Jensen-Shannon Distance (JSD) to a specific color. 
+    """Attribute cell status marker for metric color coding based on determined status. 
 
     Args:
-        value (str): JSD value.
+        value (str): Metric status.
 
     Returns:
-        str: Color specifications.
+        str: Color specifications for the given metric.
     """
     if value == "High":
         return "background-color:#fee2e2; color:#991b1b; font-weight:600;"
@@ -634,8 +659,11 @@ def style_status(value: str) -> str:
     if value == "Moderate":
         return "background-color:#fef3c7; color:#92400e; font-weight:600;"
 
-    if value == "Low":
+    if value in ("Low", "Negligible"):
         return "background-color:#dcfce7; color:#166534; font-weight:600;"
+
+    if value in ("Unreliable", "Failed"):
+        return "background-color:#e5e7eb; color:#374151; font-weight:600;"
 
     return ""
 
@@ -814,7 +842,7 @@ def display_plots_ui(
 
         with st.form(key=f"correlation_selection_{version_id}"):
             selected_features = st.multiselect(
-                label="**Select features for correlation analysis:**",
+                label="**Select features for correlation analysis**",
                 options=common_features,
                 default=common_features,
             )
@@ -841,7 +869,7 @@ def display_plots_ui(
 
             # Reset plot navigation
             st.session_state[f"correlation_figure_idx_{version_id}"] = 0
-        
+
         if plots["correlations"]:
             plot_viewer(
                 images=plots["correlations"],

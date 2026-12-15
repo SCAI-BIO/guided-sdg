@@ -1,4 +1,4 @@
-from typing import Optional, Any, get_args
+from typing import Any, get_args
 
 from langchain_core.runnables import RunnableConfig
 import pandas as pd
@@ -8,12 +8,18 @@ from langgraph.graph.state import CompiledStateGraph
 from sklearn.impute import SimpleImputer
 import streamlit as st
 
-from agentic_synth_data.utils import CategoricalChoiceAuto, NumericalChoiceAuto, format_option, \
-    format_response, info_helper_message, invoke_agent, display_synthesis_request, SemanticTypes
-from agentic_synth_data.prompts.missing_value import missing_value_prompt, missing_feedback
+from agentic_synth_data.utils import (
+    CategoricalChoiceAuto, NumericalChoiceAuto, format_option, format_response, info_helper_message,
+    invoke_agent, display_synthesis_request, SemanticTypes,
+)
+from agentic_synth_data.prompts.missing_value import missing_value_prompt, missing_feedback_prompt
 from agentic_synth_data.schemas.missing_values import MissingHandling
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest, ImputationConfig
 
+
+# ============================================================================
+# Update missing value choice (retroactive)
+# ============================================================================
 
 def update_missing_value_choice(request: SynthesisRequest) -> SynthesisRequest:
     """Update missing value handling choice in the case that the remove setting for null values
@@ -157,6 +163,34 @@ def auto_update_missing_plan(
     return request
 
 
+def missing_value_summary(
+    train: pd.DataFrame, cat_cols: list[str], num_cols: list[str],
+) -> pd.DataFrame:
+    """Summarize remaining missing values by data type.
+
+    Args:
+        train (pd.DataFrame): The training dataframe.
+        cat_cols (list[str]): List of categorical features in the dataframe.
+        num_cols (list[str]): List of numerical features in the dataframe.
+
+    Returns:
+        pd.DataFrame: Dataframe demonstrating remaining missing values for both categorical and
+            numerical features in train dataset.
+    """
+    counts = {}
+
+    for name, cols in [("Categorical", cat_cols), ("Numerical", num_cols)]:
+        if cols:
+            counts[name] = {"Train": train[cols].isna().sum().sum(),}
+
+    return pd.DataFrame.from_dict(counts)
+
+
+# ============================================================================
+# Missing value detection and handling
+# ============================================================================
+
+
 def save_categorical_fill_ui() -> None:
     """Save the confirmed categorical fill value to Streamlit session state."""
     st.session_state["cat_fill_value"] = st.session_state["cat_fill_input"].strip() or "Unknown"
@@ -164,10 +198,10 @@ def save_categorical_fill_ui() -> None:
 
 
 def handle_missing_values(
-    df: pd.DataFrame,
+    train: pd.DataFrame,
     request: SynthesisRequest,
     stypes: SemanticTypes,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
 ) -> tuple[pd.DataFrame, SynthesisRequest] | None:
     """Handle missing values in a dataframe based on user defined preferences.
@@ -178,30 +212,41 @@ def handle_missing_values(
     3. Receive a suggestion from an agent on how to handle null values.
 
     Args:
-        df (pd.DataFrame): The input dataframe.
+        train (pd.DataFrame): The training dataframe.
         request (SynthesisRequest): User preferences for data synthesis.
         stypes (SemanticTypes): Map of column names to semantic types (e.g., categorical,
             ordinal, integer, float).
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to recommend 
-            a strategy for missing values. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a strategy for missing
+            values. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         tuple[pd.DataFrame, dict[str, Any]] | None: 
-        pd.DataFrame: The processed dataframe after missing value handling. 
+        pd.DataFrame: The processed (train) dataframe after missing value handling.
         SynthesisRequest: The updated request.
         None: Agent planned missing value handling, approved by user.
     """
-    if df.isna().sum().sum() == 0:
+    train = train.copy()
+
+    if train.isna().sum().sum() == 0:
         print(
-            "\nThere are no missing values in the dataset. Continuing to synthetic data generation."
+            "\nThere are no missing values in the training dataset. Continuing "
+            "to synthetic data generation."
         )
 
-        return df, request
+        return train, request
+
+    null_row_count = train.isna().any(axis=1).sum()
+    null_value_count = train.isna().sum().sum()
 
     print(
-        f"\n{df.isna().sum().sum()} samples with missing values have been detected in the dataset."
+        "\nInitial missing values detected:\n"
+        f"{null_row_count} samples (rows) with missing values have been "
+        "detected in the training dataset.\n"
+        f"- {null_row_count} of {len(train)} samples "
+        f"({null_row_count / len(train):.2%}) are affected.\n"
+        f"- {null_value_count} of {train.size} individual values "
+        f"({null_value_count / train.size:.2%}) are missing."
     )
 
     mode = request.missing_values.mode
@@ -209,26 +254,34 @@ def handle_missing_values(
 
     # 1. Remove all samples with NA columns.
     if mode == "remove":
-        null_row_count = df.isna().any(axis=1).sum()
+        null_row_train = train.isna().any(axis=1).sum()
+
         print(
-            f"\nWarning: {null_row_count} out of {df.shape[0]} rows "
-            f"({null_row_count/df.shape[0]:.2%}) will be removed from the dataset."
+            f"\nWarning:\n"
+            f"- Train set: {null_row_train} out of {train.shape[0]} rows "
+            f"({null_row_train/train.shape[0]*100}%) will be removed from the dataset.\n"
         )
 
-        confirm = pyip.inputYesNo(prompt="\nConfirm whether this should be done (yes/no/y/n):\n")
+
+        confirm = pyip.inputYesNo("\nConfirm whether this should be done (yes/no/y/n):\n")
         if confirm == "yes":
-            df = df.dropna()
+            prep_train = train.dropna()
+
             print(
-                "\n🠊 All samples with missing values have been removed. There are "
-                f"{df.isna().sum().sum()} remaining missing values."
+                "\n🠊 All samples with missing values have been removed."
+                f"  - The train set has {prep_train.isna().sum().sum()} remaining missing values."
             )
 
-            return df, request
 
-        # If this option is too harsh and the user wants to try another method.
+            return prep_train, request
+
+        # Update method choice if outright removal is too harsh.
         request = update_missing_value_choice(request)
 
-        return handle_missing_values(df, request, stypes, agent, config)
+
+        return handle_missing_values(
+            train=train, request=request, stypes=stypes, agent=agent, config=config,
+        )
 
     # 2. Perform imputation given there are decided categorical and numerical strategies.
     if (
@@ -244,20 +297,17 @@ def handle_missing_values(
         cat_cols = grouped.get("Categorical", []) + grouped.get("Ordinal", [])
         num_cols = grouped.get("Integer", []) + grouped.get("Float", [])
 
-        df = df.copy()
-
         print("\nReview of missing value handling results:")
 
         # Categorical value imputation
         cat_strategy = request.missing_values.impute.categorical_strategy
         if cat_cols:
-            cat_data = df[cat_cols].astype("object").where(df[cat_cols].notna(), np.nan)
+            train_cat = train[cat_cols].astype("object").where(train[cat_cols].notna(), np.nan)
 
             if cat_strategy == "constant":
                 print(
-                    "\nEnter the fill value that missing values should have. Fill values "
-                    "must be strings.\nPress enter if you would like to stay with the "
-                    'default ("Unknown"):'
+                    "\nEnter a string to replace missing categorical values.\nPress Enter to "
+                    'use the default value ("Unknown").'
                 )
 
                 fill_value = pyip.inputStr(blank=True,)
@@ -265,42 +315,43 @@ def handle_missing_values(
                 if fill_value == "":
                     fill_value = "Unknown"
 
-                imputer = SimpleImputer(strategy=str(cat_strategy), fill_value=fill_value)
+                cat_imputer = SimpleImputer(strategy=str(cat_strategy), fill_value=fill_value)
                 print(f"Missing values filled with '{fill_value}'")
 
             else:
-                imputer = SimpleImputer(strategy=str(cat_strategy))
+                cat_imputer = SimpleImputer(strategy=str(cat_strategy))
 
-            df[cat_cols] = pd.DataFrame(
-                imputer.fit_transform(cat_data),
+            train[cat_cols] = pd.DataFrame(
+                cat_imputer.fit_transform(train_cat),
                 columns=cat_cols,
-                index=df.index
-            )
-
-            print(
-                f"- There are {df[cat_cols].isna().sum().sum()} remaining null values "
-                "in the categorical columns."
+                index=train.index,
             )
 
         # Numerical value imputation
         if num_cols:
             num_strategy = request.missing_values.impute.numerical_strategy
-            imputer = SimpleImputer(strategy=str(num_strategy))
+            num_imputer = SimpleImputer(strategy=str(num_strategy))
 
-            df[num_cols] = pd.DataFrame(
-                imputer.fit_transform(df[num_cols]),
-                columns=df[num_cols].columns,
-                index=df.index,
+            train[num_cols] = pd.DataFrame(
+                num_imputer.fit_transform(train[num_cols]),
+                columns=num_cols,
+                index=train.index,
             )
 
+        missing_df = missing_value_summary(train=train, cat_cols=cat_cols, num_cols=num_cols,)
+
+        if not missing_df.empty:
             print(
-                f"- There are {df[num_cols].isna().sum().sum()} remaining null values "
-                "in the numerical columns."
+                f"Remaining missing values\n{missing_df.to_string()}\n"
+                "Note: Imputation was performed on the training dataset only"
             )
 
-        print(f"\n🠊 There are {df.isna().sum().sum()} remaining null values in the dataset.")
+        print(
+            f"\n🠊 There are {train.isna().sum().sum()} remaining missing "
+            "values."
+        )
 
-        return df, request
+        return train, request
 
     # 3. Use the agent to suggest the missing value handling strategy.
     if (
@@ -308,16 +359,21 @@ def handle_missing_values(
         impute.categorical_strategy == "auto" or
         impute.numerical_strategy == "auto"
     ):
-        proportion_missing = (df.isna().sum() / df.shape[0]).round(4).to_dict()
-        rows_with_missing = int(df.isna().any(axis=1).sum())
-        total_rows = df.shape[0]
+        # Proportion of missing values for each feature
+        proportion_missing_train = (train.isna().sum() / train.shape[0]).round(4).to_dict()
+
+        # Count of rows with missing values
+        rows_with_missing_train = int(train.isna().any(axis=1).sum())
+
+        # Total rows
+        total_rows_train = train.shape[0]
 
         request_dict = request.model_dump()
 
         prompt = missing_value_prompt(
-            proportion_missing=proportion_missing,
-            rows_with_missing=rows_with_missing,
-            total_rows=total_rows,
+            proportion_missing_train=proportion_missing_train,
+            rows_with_missing_train=rows_with_missing_train,
+            total_rows_train=total_rows_train,
             request=request_dict,
             stypes=stypes,
         )
@@ -330,7 +386,7 @@ def handle_missing_values(
                 current_prompt = prompt
 
             else:
-                current_prompt = missing_feedback(prompt, feedback)
+                current_prompt = missing_feedback_prompt(prompt, feedback)
                 print("Waiting for agent response...")
 
             missing_plan = invoke_agent(
@@ -353,6 +409,7 @@ def handle_missing_values(
 
             if updated_plan["imputation_method"] is not None:
                 print(f"- Imputation method: {updated_plan['imputation_method']}")
+
 
             if updated_plan["categorical_strategy"] is not None:
                 print(
@@ -389,15 +446,15 @@ def handle_missing_values(
         request = auto_update_missing_plan(request, updated_plan)
 
         return handle_missing_values(
-            df=df, request=request, stypes=stypes, agent=agent, config=config,
+            train=train, request=request, stypes=stypes, agent=agent, config=config,
         )
 
 
 def handle_missing_values_ui(
-    df: pd.DataFrame,
+    train: pd.DataFrame,
     request: SynthesisRequest,
     stypes: SemanticTypes,
-    agent: Optional[CompiledStateGraph],
+    agent: CompiledStateGraph,
     config: RunnableConfig,
 ) -> tuple[pd.DataFrame, SynthesisRequest] | None:
     """Handle missing values in a dataframe based on user defined preferences (UI).
@@ -408,30 +465,41 @@ def handle_missing_values_ui(
     3. Receive a suggestion from an agent on how to handle null values.
 
     Args:
-        df (pd.DataFrame): The input dataframe.
+        train (pd.DataFrame): The training dataframe.
         request (SynthesisRequest): User preferences for data synthesis.
         stypes (SemanticTypes): Map of column names to semantic types (e.g., categorical,
             ordinal, integer, float).
-        agent (Optional[CompiledStateGraph] | None, optional): LangGraph agent used to 
-            recommend a strategy for missing values. Defaults to None.
-        config (RunnableConfig | None, optional): Configuration passed to the agent during
-            invocation. Defaults to None.
+        agent (CompiledStateGraph): LangGraph agent used to recommend a strategy for missing
+            values. Defaults to None.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         tuple[pd.DataFrame, dict[str, Any]] | None: 
-        pd.DataFrame: The processed dataframe after missing value handling. 
+        pd.DataFrame: The processed (train) dataframe after missing value handling.
         SynthesisRequest: The updated request.
         None: Agent planned missing value handling, approved by user.
     """
-    if df.isna().sum().sum() == 0:
-        st.info(
-            "⇨ There are no missing values in the dataset. Continue to synthetic data generation."
+    train = train.copy()
+
+    if train.isna().sum().sum() == 0:
+        st.write(
+            "There are no missing values in the training dataset. Continuing "
+            "to synthetic data generation."
         )
 
-        return df, request
+        return train, request
 
-    st.info(
-        f"⇨ {df.isna().sum().sum()} samples with missing values have been detected in the dataset."
+    null_row_count = train.isna().any(axis=1).sum()
+    null_value_count = train.isna().sum().sum()
+
+    st.write(
+        "#### Initial missing values detected:\n"
+        f"{null_row_count} samples (rows) with missing values have been "
+        "detected in the training dataset.\n"
+        f"- {null_row_count} of {len(train)} samples "
+        f"({null_row_count / len(train):.2%}) are affected.\n"
+        f"- {null_value_count} of {train.size} individual values "
+        f"({null_value_count / train.size:.2%}) are missing."
     )
 
     mode = request.missing_values.mode
@@ -444,16 +512,21 @@ def handle_missing_values_ui(
         impute.numerical_strategy == "auto" or
         "missing_plan" in st.session_state
     ):
-        proportion_missing = (df.isna().sum() / df.shape[0]).round(4).to_dict()
-        rows_with_missing = int(df.isna().any(axis=1).sum())
-        total_rows = df.shape[0]
+        # Proportion of missing values for each feature
+        proportion_missing_train = (train.isna().sum() / train.shape[0]).round(4).to_dict()
+
+        # Count of rows with missing values
+        rows_with_missing_train = int(train.isna().any(axis=1).sum())
+
+        # Total rows
+        total_rows_train = train.shape[0]
 
         request_dict = request.model_dump()
 
         prompt = missing_value_prompt(
-            proportion_missing=proportion_missing,
-            rows_with_missing=rows_with_missing,
-            total_rows=total_rows,
+            proportion_missing_train=proportion_missing_train,
+            rows_with_missing_train=rows_with_missing_train,
+            total_rows_train=total_rows_train,
             request=request_dict,
             stypes=stypes,
         )
@@ -559,7 +632,7 @@ def handle_missing_values_ui(
                 )
 
                 if st.button("Submit feedback", key="missing_handling_feedback_submit",):
-                    current_prompt = missing_feedback(prompt, feedback)
+                    current_prompt = missing_feedback_prompt(prompt, feedback)
 
                     with st.spinner("Agent is updating suggestion..."):
                         missing_plan = invoke_agent(
@@ -593,10 +666,12 @@ def handle_missing_values_ui(
 
     # 1. Remove all samples with NA columns.
     if mode == "remove":
-        null_row_count = df.isna().any(axis=1).sum()
+        null_row_train = train.isna().any(axis=1).sum()
+
         st.warning(
-            f"**Warning:** {null_row_count} out of {df.shape[0]} rows "
-            f"({null_row_count/df.shape[0]:.2%}) will be removed from the dataset."
+            f"**Warning:**\n"
+            f"- **Train set:** {null_row_train} out of {train.shape[0]} rows "
+            f"({null_row_train/train.shape[0]*100}%) will be removed from the dataset."
         )
 
         confirm = st.selectbox(
@@ -609,18 +684,22 @@ def handle_missing_values_ui(
             st.stop()
 
         if confirm == "yes":
-            df = df.dropna()
+            prep_train = train.dropna()
+
             st.info(
-                "⇨ All samples with missing values have been removed. There are "
-                f"{df.isna().sum().sum()} remaining missing values."
+                "\n⇨ All samples with missing values have been removed."
+                f"  - The train set has {prep_train.isna().sum().sum()} remaining missing values."
             )
 
-            return df, request
+            return prep_train, request
 
-        # If this option is too harsh and the user wants to try another method.
+        # Update method choice if outright removal is too harsh.
         request = update_missing_value_choice_ui(request)
 
-        return handle_missing_values_ui(df, request, stypes, agent, config)
+
+        return handle_missing_values_ui(
+            train=train, request=request, stypes=stypes, agent=agent, config=config,
+        )
 
     # 2. Perform imputation given there are decided categorical and numerical strategies.
     if (
@@ -636,23 +715,18 @@ def handle_missing_values_ui(
         cat_cols = grouped.get("Categorical", []) + grouped.get("Ordinal", [])
         num_cols = grouped.get("Integer", []) + grouped.get("Float", [])
 
-        df = df.copy()
-
         st.divider()
-
-        st.write("#### Review of missing value handling results:")
 
         # Categorical value imputation
         cat_strategy = request.missing_values.impute.categorical_strategy
         if cat_cols:
-            cat_data = df[cat_cols].astype("object").where(df[cat_cols].notna(), np.nan)
+            train_cat = train[cat_cols].astype("object").where(train[cat_cols].notna(), np.nan)
 
             if cat_strategy == "constant":
                 if "cat_fill_value" not in st.session_state:
                     st.write(
-                        "\nEnter the fill value that missing values should have. Fill values "
-                        "must be strings.\nPress enter if you would like to stay with the "
-                        'default ("Unknown"):'
+                        "**Enter a string to replace missing categorical values. Press Enter to "
+                        'use the default value ("Unknown").**'
                     )
 
                     with st.form("categorical_fill_form"):
@@ -668,42 +742,44 @@ def handle_missing_values_ui(
 
                 fill_value = st.session_state["cat_fill_value"]
 
-                imputer = SimpleImputer(strategy=str(cat_strategy), fill_value=fill_value)
+                cat_imputer = SimpleImputer(strategy=str(cat_strategy), fill_value=fill_value)
 
                 st.info(f'⇨ Missing values filled with "{fill_value}"')
 
                 st.divider()
 
             else:
-                imputer = SimpleImputer(strategy=str(cat_strategy))
+                cat_imputer = SimpleImputer(strategy=str(cat_strategy))
 
-            df[cat_cols] = pd.DataFrame(
-                imputer.fit_transform(cat_data),
+            train[cat_cols] = pd.DataFrame(
+                cat_imputer.fit_transform(train_cat),
                 columns=cat_cols,
-                index=df.index,
+                index=train.index,
             )
 
-            st.write(
-                f"- There are {df[cat_cols].isna().sum().sum()} remaining null values"
-                " in the categorical columns."
-            )
+            st.write("#### Review of missing value handling results:")
 
         # Numerical value imputation
         if num_cols:
             num_strategy = request.missing_values.impute.numerical_strategy
-            imputer = SimpleImputer(strategy=str(num_strategy))
+            num_imputer = SimpleImputer(strategy=str(num_strategy))
 
-            df[num_cols] = pd.DataFrame(
-                imputer.fit_transform(df[num_cols]),
-                columns=df[num_cols].columns,
-                index=df.index,
+            train[num_cols] = pd.DataFrame(
+                num_imputer.fit_transform(train[num_cols]),
+                columns=num_cols,
+                index=train.index
             )
 
-            st.write(
-                f"- There are {df[num_cols].isna().sum().sum()} remaining null values in the "
-                "numerical columns."
-            )
+        missing_df = missing_value_summary(train, cat_cols, num_cols)
 
-        st.info(f"⇨ There are {df.isna().sum().sum()} remaining null values in the dataset.")
+        if not missing_df.empty:
+            st.write("##### Remaining missing values:")
+            st.table(missing_df)
+            st.caption("**Note:** Imputation was performed on the training dataset only.")
 
-        return df, request
+        st.info(
+            f"⇨ There are {train.isna().sum().sum()} remaining missing "
+            "values."
+        )
+
+        return train, request

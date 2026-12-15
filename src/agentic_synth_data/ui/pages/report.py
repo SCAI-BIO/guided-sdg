@@ -45,6 +45,8 @@ for version_id, tab in revision_tabs.items():
 
         display_report_ui(revision)
 
+        st.space("small")
+
         display_downloads_ui(version_id)
 
 if comparison_tab is not None and comparison_tab.open:
@@ -84,9 +86,10 @@ if comparison_tab is not None and comparison_tab.open:
                     )
 
                     st.warning(
-                        "Some metrics were unavailable and were excluded from the trade-off "
-                        f"calculation:\n\n{MISSING_DETAILS}\n\nSee the corresponding version "
-                        "tabs for additional details."
+                        "**Warning:** Some metrics were unavailable and were excluded from the "
+                        "trade-off calculation:\n\n"
+                        f"{MISSING_DETAILS}\n\n"
+                        "See the corresponding version tabs for additional details."
                     )
 
                 fig = plot_metrics(filtered_df)

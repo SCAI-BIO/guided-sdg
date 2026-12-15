@@ -2,9 +2,10 @@ import os
 
 import httpx
 from langchain.chat_models import BaseChatModel, init_chat_model
-from langchain_core.exceptions import ModelAPIError, ModelAuthenticationError, \
-    ModelConnectionError, ModelInvalidRequestError, ModelNotFoundError, \
-    ModelPermissionDeniedError, ModelRateLimitError, ModelTimeoutError
+from langchain_core.exceptions import (
+    ModelAPIError, ModelAuthenticationError, ModelConnectionError, ModelInvalidRequestError,
+    ModelNotFoundError, ModelPermissionDeniedError, ModelRateLimitError, ModelTimeoutError,
+)
 
 
 def create_model(
@@ -117,7 +118,6 @@ def check_model_connection(model: BaseChatModel) -> tuple[bool, str]:
         )
 
     except Exception as exc: # pylint: disable=broad-exception-caught
-        #traceback.print_exc()
         message = (
             "An unexpected error occurred while checking the model connection. Error type: "
             f"{type(exc).__name__}. {exc}"

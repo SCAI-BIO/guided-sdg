@@ -4,9 +4,10 @@ import pyinputplus as pyip
 import streamlit as st
 
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest
-from agentic_synth_data.utils import GeneratorNameAuto, display_synthesis_request, \
-    display_synthesis_request_st, format_option, format_response, output_default_parameters, \
-    CategoricalChoiceAuto, NumericalChoiceAuto
+from agentic_synth_data.utils import (
+    GeneratorNameAuto, display_synthesis_request, display_synthesis_request_st, format_option,
+    format_response, output_default_parameters, CategoricalChoiceAuto, NumericalChoiceAuto,
+)
 
 
 # ============================================================================
@@ -119,11 +120,11 @@ def select_preferences() -> SynthesisRequest:
     generator = pyip.inputMenu(choices=get_args(GeneratorNameAuto.__value__), numbered=True,) # pylint: disable=no-member
 
     if generator == "auto":
-        print("\t🠊 You will receive a recommendation based on the dataset's characteristics.")
+        print("🠊 You will receive a recommendation based on the dataset's characteristics.")
         request.generator.name = generator
 
     else:
-        print(f"\t🠊 Your data will be generated using {generator}.")
+        print(f"🠊 Your data will be generated using {generator}.")
 
     # Missing values
     print()
@@ -134,7 +135,7 @@ def select_preferences() -> SynthesisRequest:
 
     missing_values = pyip.inputMenu(choices=["auto", "impute", "remove"], numbered=True)
     if missing_values == "auto":
-        print("\t🠊 You will receive a recommendation based on the dataset's characteristics.")
+        print("🠊 You will receive a recommendation based on the dataset's characteristics.")
 
     elif missing_values == "impute":
         print()
@@ -143,7 +144,7 @@ def select_preferences() -> SynthesisRequest:
         )
 
         impute_method = "SimpleImputer"
-        print("\t🠊 Your missing data will be imputed by SimpleImputer.")
+        print("🠊 Your missing data will be imputed by SimpleImputer.")
 
         # Categorical handling
         print()
@@ -157,11 +158,11 @@ def select_preferences() -> SynthesisRequest:
         )
 
         if categorical_strategy == "auto":
-            print("\t🠊 You will receive a recommendation based on the dataset's characteristics.")
+            print("🠊 You will receive a recommendation based on the dataset's characteristics.")
 
         else:
             print(
-                f"\t🠊 Your missing categorical data will be imputed using {categorical_strategy}."
+                f"🠊 Your missing categorical data will be imputed using {categorical_strategy}."
             )
 
         # Numerical handling
@@ -176,10 +177,10 @@ def select_preferences() -> SynthesisRequest:
         )
 
         if numerical_strategy == "auto":
-            print("\t🠊 You will receive a recommendation based on the dataset's characteristics.")
+            print("🠊 You will receive a recommendation based on the dataset's characteristics.")
 
         else:
-            print(f"\t🠊 Your missing numerical data will be imputed using {numerical_strategy}.")
+            print(f"🠊 Your missing numerical data will be imputed using {numerical_strategy}.")
 
     request = build_synthesis_request(
         sample_size=sample_size,

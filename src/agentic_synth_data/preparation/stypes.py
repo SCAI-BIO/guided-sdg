@@ -8,9 +8,10 @@ import pyinputplus as pyip
 from langgraph.graph.state import CompiledStateGraph
 import streamlit as st
 
-from agentic_synth_data.prompts.stype import semantic_type_message
-from agentic_synth_data.utils import SemanticType, SemanticTypes, df_formatter_st, invoke_agent, \
-    info_helper_message
+from agentic_synth_data.prompts.stype import stype_prompt
+from agentic_synth_data.utils import (
+    SemanticType, SemanticTypes, df_formatter_st, invoke_agent, info_helper_message,
+)
 
 
 class STypeInference(RootModel[SemanticTypes]):
@@ -71,7 +72,7 @@ def handle_semantic_types(
     )
 
     stypes = invoke_agent(
-        prompt=semantic_type_message(profiles),
+        prompt=stype_prompt(profiles),
         model_cls=STypeInference,
         agent=agent,
         config=config,
@@ -161,7 +162,7 @@ def handle_semantic_types_ui(
         # Agent infers the semantic type of columns based on their profile.
         with st.spinner("Agent is analyzing dataset characteristics to infer semantic types..."):
             inferred_stypes = invoke_agent(
-                prompt=semantic_type_message(profiles),
+                prompt=stype_prompt(profiles),
                 model_cls=STypeInference,
                 agent=agent,
                 config=config,
@@ -274,9 +275,7 @@ def handle_semantic_types_ui(
 
 
 def prepare_for_syndat(
-    real: pd.DataFrame,
-    synth: pd.DataFrame,
-    stypes: SemanticTypes,
+    real: pd.DataFrame, synth: pd.DataFrame, stypes: SemanticTypes,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Match real and synthetic dataframe columns to previously defined dtypes for compatibility 
     with Syndat.
@@ -304,8 +303,12 @@ def prepare_for_syndat(
                 df[col] = df[col].astype("string").astype("object")
                 df[col] = df[col].where(df[col].notna(), np.nan)
 
-        elif stype == ["Integer", "Float",]:
-            real[col] = pd.to_numeric(real[col], errors="coerce")
-            synth[col] = pd.to_numeric(synth[col], errors="coerce")
+        elif stype == "Integer":
+            for df in (real, synth):
+                df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
+
+        elif stype == "Float":
+            for df in (real, synth):
+                df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
 
     return real, synth
