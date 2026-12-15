@@ -8,7 +8,7 @@ import pyinputplus as pyip
 from langgraph.graph.state import CompiledStateGraph
 import streamlit as st
 
-from agentic_synth_data.prompts.stype import semantic_type_message
+from agentic_synth_data.prompts.stype import stype_message
 from agentic_synth_data.utils import (
     SemanticType, SemanticTypes, df_formatter_st, invoke_agent, info_helper_message,
 )
@@ -72,7 +72,7 @@ def handle_semantic_types(
     )
 
     stypes = invoke_agent(
-        prompt=semantic_type_message(profiles),
+        prompt=stype_message(profiles),
         model_cls=STypeInference,
         agent=agent,
         config=config,
@@ -162,7 +162,7 @@ def handle_semantic_types_ui(
         # Agent infers the semantic type of columns based on their profile.
         with st.spinner("Agent is analyzing dataset characteristics to infer semantic types..."):
             inferred_stypes = invoke_agent(
-                prompt=semantic_type_message(profiles),
+                prompt=stype_message(profiles),
                 model_cls=STypeInference,
                 agent=agent,
                 config=config,
