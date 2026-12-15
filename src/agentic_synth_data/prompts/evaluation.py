@@ -200,7 +200,7 @@ def evaluation_prompt(
     """)
 
 
-def eval_review_message(agent_decision: AgentEval, response: str):
+def eval_review_prompt(agent_decision: AgentEval, response: str):
     """Create prompt for questions regarding the agent's evaluation."""
     return dedent(f"""
     Answer a question about the synthetic data evaluation.
@@ -220,7 +220,7 @@ def eval_review_message(agent_decision: AgentEval, response: str):
     """)
 
 
-def attack_column_selection_message(stypes: SemanticTypes) -> str:
+def attack_column_selection_prompt(stypes: SemanticTypes) -> str:
     """Create prompt for agent to assist with column selection for privacy risk evaluation."""
     return dedent(f"""
     Select appropriate auxiliary columns for linkability and inference risk, and a secret

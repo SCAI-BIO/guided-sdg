@@ -11,7 +11,7 @@ from agentic_synth_data.schemas.syndat import SyndatMetrics
 from agentic_synth_data.utils import (
     format_response, extract_output, info_helper_message, invoke_agent, format_option, comma_sep,
 )
-from agentic_synth_data.prompts.evaluation import eval_review_message, evaluation_prompt
+from agentic_synth_data.prompts.evaluation import eval_review_prompt, evaluation_prompt
 from agentic_synth_data.config import SynthesisRequest
 
 
@@ -193,7 +193,7 @@ def evaluation_review(
 
         print("\nAgent is preparing its response...")
 
-        prompt = eval_review_message(agent_decision=agent_decision, response=response,)
+        prompt = eval_review_prompt(agent_decision=agent_decision, response=response,)
         raw_response = agent.invoke(
             {"messages": [{"role": "user", "content": prompt,}]},
             config=config,
@@ -261,7 +261,7 @@ def evaluation_review_ui(
 
             if new_question:
                 with st.spinner("\nAgent is preparing its response..."):
-                    prompt = eval_review_message(
+                    prompt = eval_review_prompt(
                         agent_decision=agent_decision, response=new_question,
                     )
 

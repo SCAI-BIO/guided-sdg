@@ -6,7 +6,7 @@ from agentic_synth_data.utils import GeneratorName, SemanticTypes, comma_sep
 
 
 # NOTE: missingness per column could also be input here
-def generator_selection_message(
+def generator_selection_prompt(
     request: SynthesisRequest, stypes: SemanticTypes, profile: dict[str, Any],
 ) -> str:
     """Create prompt for synthetic data generator selection."""
@@ -109,7 +109,7 @@ def generator_selection_message(
     """)
 
 
-def generator_review_message(selected_mechanism):
+def generator_review_prompt(selected_mechanism):
     """Create prompt for reviewing a selected synthetic data generator."""
     return dedent(f"""
     The following generator is being considered:

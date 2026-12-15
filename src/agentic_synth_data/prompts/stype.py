@@ -2,7 +2,7 @@ from textwrap import dedent
 from typing import Any
 
 
-def stype_message(column_profiles:dict[str, dict[str, Any]]) -> str:
+def stype_prompt(column_profiles:dict[str, dict[str, Any]]) -> str:
     """Create prompt for semantic type inference."""
     return dedent(f"""
     Current step: Infer the semantic type of each dataframe column based on its profile.

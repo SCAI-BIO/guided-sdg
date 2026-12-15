@@ -82,7 +82,7 @@ def missing_value_prompt(
     """)
 
 
-def missing_feedback(prompt: str, feedback: str) -> str:
+def missing_feedback_prompt(prompt: str, feedback: str) -> str:
     """Create prompt for revising a missing value handling recommendation."""
     return dedent(f"""
     {prompt}
