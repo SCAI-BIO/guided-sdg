@@ -41,15 +41,12 @@ def evaluation(
     """The agent evaluates the synthetic dataset using calculated metrics.
 
     Args:
-        real_df (pd.DataFrame): The original (data_path) dataframe or the original dataframe with 
-            missing value markers replaced with nan (norm_na_df).
-        synthetic_df (pd.DataFrame): The synthetically generated dataframe.
-        request (SynthesisRequest): Dictionary of the user's preferences. This is used as
-            a record of the processing done to generate the synthetic data.
+        request (SynthesisRequest): User's preferences.
+        syndat_metrics (SyndatMetrics): Calculated Syndat metrics.
+        attack_metrics (AttackMetrics): Calculated Anonymeter metrics.
         agent (CompiledStateGraph): LangGraph agent used to evaluate the synthetic data based on
-            SYNDAT metrics. Defaults to None.
-        config (RunnableConfig): Configuration passed to the agent during invocation. Defaults to 
-            None.
+            SYNDAT metrics.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         AgentEval: The decision plan based on the agent's assessment.
@@ -92,17 +89,14 @@ def evaluation_ui(
     config: RunnableConfig,
 ) -> AgentEval:
     """The agent evaluates the synthetic dataset using calculated metrics (UI).
-
+    
     Args:
-        real_df (pd.DataFrame): The original (data_path) dataframe or the original dataframe with 
-            missing value markers replaced with nan (norm_na_df).
-        synthetic_df (pd.DataFrame): The synthetically generated dataframe.
-        request (SynthesisRequest): Dictionary of the user's preferences. This is used as
-            a record of the processing done to generate the synthetic data.
-        agent (CompiledStateGraph): LangGraph agent used to evaluate the synthetic data based on 
-            SYNDAT metrics. Defaults to None.
-        config (RunnableConfig): Configuration passed to the agent during invocation. Defaults to
-            None.
+        request (SynthesisRequest): User's preferences.
+        syndat_metrics (SyndatMetrics): Calculated Syndat metrics.
+        attack_metrics (AttackMetrics): Calculated Anonymeter metrics.
+        agent (CompiledStateGraph): LangGraph agent used to evaluate the synthetic data based on
+            SYNDAT metrics.
+        config (RunnableConfig): Configuration passed to the agent during invocation.
 
     Returns:
         AgentEval: The decision plan based on the agent's assessment.
