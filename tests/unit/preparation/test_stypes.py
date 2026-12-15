@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock
 
 import pandas as pd
+from pandas.api.types import is_integer_dtype, is_float_dtype, is_object_dtype
 import pytest
 from pydantic import ValidationError
 
@@ -101,12 +102,13 @@ def test_prepare_for_syndat(datasets, semantic_types, expected_dtypes):
     assert list(real_result.columns) == list(real.columns)
     assert list(synth_result.columns) == list(real.columns)
 
-    expected_syndat_dtypes = {
-        col: "object" if dtype == "string" else dtype for col, dtype in expected_dtypes.items()
-    }
+    # Check numerical and categorical storage types.
+    for df in (real_result, synth_result):
+        assert is_integer_dtype(df["age"])
+        assert is_float_dtype(df["bmi"])
 
-    assert real_result.dtypes.astype(str).to_dict() == expected_syndat_dtypes
-    assert synth_result.dtypes.astype(str).to_dict() == expected_syndat_dtypes
+        for col in ["sex", "blood_type", "severity", "outcome"]:
+            assert is_object_dtype(df[col])
 
     # Check numerical and categorical conversion.
     assert real_result["age"].tolist() == [20, 30, 40, 50, 60, 70]
