@@ -31,6 +31,7 @@ dependencies = [
     "st-styled>=0.5.1",
     "numpy==1.26.4",
     "langchain-ollama>=1.1.0",
+    "sdv>=1.18.0",
 ]
 
 [dependency-groups]
