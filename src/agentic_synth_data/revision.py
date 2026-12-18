@@ -26,6 +26,7 @@ PENDING = "pending"
 CONFIG_MAP = {
    "PATEGAN": PATEGANConfig,
    "PrivBayes": PrivBayesConfig,
+   # TODO: Include SDV generators for param update
 }
 
 
@@ -630,6 +631,7 @@ def missing_update_ui(
 
     with st.container(border=True):
         st.write(f"**Current missing value handling:** {request.missing_values.mode}")
+        # TODO: add check for when current missing handing mode is none (make cancel non selectable)
 
         if plan_key not in st.session_state:
             with st.spinner("Agent is coming up with missing value handling options..."):

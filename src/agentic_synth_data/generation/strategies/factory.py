@@ -1,12 +1,17 @@
 from agentic_synth_data.generation.strategies.base import GeneratorStrategy
-from agentic_synth_data.generation.strategies.synthetic_data_release import SyntheticDataReleaseStrategy
-
+from agentic_synth_data.generation.strategies.synthetic_data_release import (
+    SyntheticDataReleaseStrategy
+)
+from agentic_synth_data.generation.strategies.synthetic_data_vault import SyntheticDataVaultStrategy
 
 GENERATOR_BACKENDS = {
-    "CTGAN": "synthetic_data_release",
     "PATEGAN": "synthetic_data_release",
     "PrivBayes": "synthetic_data_release",
     "BayesianNet": "synthetic_data_release",
+    "IndependentHistogram": "synthetic_data_release",
+    "CTGAN": "synthetic_data_vault",
+    "TVAE": "synthetic_data_vault",
+    "GaussianCopula": "synthetic_data_vault",
 }
 
 def get_generator_strategy(generator_name: str) -> GeneratorStrategy:
@@ -22,3 +27,6 @@ def get_generator_strategy(generator_name: str) -> GeneratorStrategy:
 
     if backend == "synthetic_data_release":
         return SyntheticDataReleaseStrategy(generator_name)
+
+    if backend == "synthetic_data_vault":
+        return SyntheticDataVaultStrategy(generator_name)
