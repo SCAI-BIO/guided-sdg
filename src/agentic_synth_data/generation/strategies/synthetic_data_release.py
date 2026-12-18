@@ -33,7 +33,7 @@ def to_sdr_path(path: Path) -> Path:
 
 
 class SyntheticDataReleaseStrategy(GeneratorStrategy):
-    """For Synthetic Data Release models: CTGAN, PATEGAN, BayesianNet, and PrivBayes"""
+    """For Synthetic Data Release models: PATEGAN, BayesianNet, and PrivBayes"""
     def prepare_metadata(self, prep_path: Path, stypes: SemanticTypes,):
         return self._write_metadata_json(prep_path=prep_path, stypes=stypes)
 
@@ -125,13 +125,11 @@ class SyntheticDataReleaseStrategy(GeneratorStrategy):
         self, n_samples: int, prep_path: Path, synth_path: Path, parameters: dict[str, Any],
     ) -> Path:
         mechanism = self.generator_name
-        parameter_value = ",".join(map(str, parameters.values()))
+        param_arg = ",".join(map(str, parameters.values()))
 
         print()
         print("-"*25+f"Running {mechanism}"+"-"*25)
 
-        # NOTE: CTGAN does not allow for parameter updates (comma separation issue)
-        param_arg = None if mechanism == "CTGAN" else parameter_value
 
         # The generator CLI expects the datapath without an extension; the
         # co-located <base>.csv and <base>.json are read by the generator.

@@ -10,6 +10,7 @@ from agentic_synth_data.generation.strategies.base import GeneratorStrategy
 
 
 class SyntheticDataVaultStrategy(GeneratorStrategy):
+    """For Synthetic Data Vault models: CTGAN, TVAE, and GaussianCopula."""
     def prepare_metadata(self, prep_path: Path, stypes: dict[str, str],) -> Path:
         df = pd.read_csv(prep_path)
         metadata = Metadata.detect_from_dataframe(
@@ -58,9 +59,11 @@ class SyntheticDataVaultStrategy(GeneratorStrategy):
         metadata = Metadata.load_from_json(filepath=metadata_path)
         mechanism = self.generator_name
 
-        if mechanism == "CTGAN_sdv":
+        print()
+        print("-"*25+f"Running {mechanism}"+"-"*25)
+
+        if mechanism == "CTGAN":
             synthesizer = CTGANSynthesizer(metadata=metadata,)
-            # TODO: think about how to include parameters
 
         elif mechanism == "TVAE":
             synthesizer = TVAESynthesizer(metadata=metadata,)
@@ -73,5 +76,7 @@ class SyntheticDataVaultStrategy(GeneratorStrategy):
 
         synth_path.parent.mkdir(parents=True, exist_ok=True,)
         synth_df.to_csv(synth_path, index=False,)
+
+        print(f"\n🠊 {mechanism}: {n_samples} synthetic samples successfully generated.")
 
         return synth_path, synth_df

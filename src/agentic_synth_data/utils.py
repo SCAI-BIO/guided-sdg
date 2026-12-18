@@ -64,10 +64,26 @@ type SemanticTypes = dict[str, SemanticType]
 
 # Generator specification
 # a: Primary options
-type GeneratorName = Literal["PATEGAN", "CTGAN", "PrivBayes", "BayesianNet",]
+type GeneratorName = Literal[
+    "CTGAN", # Synthetic data vault
+    "TVAE", # Synthetic data vault
+    "GaussianCopula", # Synthetic data vault
+    "PATEGAN", # Synthetic data release
+    "BayesianNet", # Synthetic data release
+    "PrivBayes", # Synthetic data release
+]
 
 # b: If agent-assisted selection is permitted.
-type GeneratorNameAuto = Literal["auto", "PATEGAN", "CTGAN", "PrivBayes", "BayesianNet",]
+type GeneratorNameAuto = Literal[
+    "auto",
+    "CTGAN", # Synthetic data vault
+    "TVAE", # Synthetic data vault
+    "GaussianCopula", # Synthetic data vault
+    "PATEGAN", # Synthetic data release
+    "BayesianNet", # Synthetic data release
+    "PrivBayes", # Synthetic data release
+]
+
 
 # Imputation specification for categorical or numerical null values
 # a: Primary options
@@ -80,7 +96,9 @@ type CategoricalChoiceAuto = Literal["auto", "most_frequent", "constant",]
 
 type NumericalChoiceAuto = Literal["auto", "mean", "median", "most_frequent",]
 
-GENERATORS_SUPPORTING_MISSING_VALUES = {"PrivBayes", "BayesianNet",}
+GENERATORS_SUPPORTING_MISSING_VALUES = {
+    "PrivBayes", "BayesianNet", "CTGAN", "TVAE", "GaussianCopula",
+}
 
 
 # ============================================================================
@@ -621,10 +639,25 @@ def output_default_parameters(generator_name: GeneratorNameAuto) -> dict[str, An
             "multiprocess":True, "seed":None,
         }
 
+    # Synthetic Data Vault
     if generator_name == "CTGAN":
         return {
-            "embedding_dim":128, "gen_dim":(256, 256), "dis_dim":(256, 256), "l2scale":1e-6,
-            "batch_size":500, "epochs":300, "multiprocess":False,
+            "enforce_min_max_values": True, "enforce_rounding": True, "locales": ["en_US"],
+            "embedding_dim": 128, "generator_dim": (256, 256),"discriminator_dim": (256, 256),
+            "generator_lr": 2e-4, "generator_decay": 1e-6, "discriminator_lr": 2e-4,
+            "discriminator_decay": 1e-6, "batch_size": 500, "discriminator_steps": 1,
+            "log_frequency": True, "verbose": False, "epochs": 300, "pac": 10, "cuda": True,
         }
 
-    return None # "auto"
+    if generator_name == "TVAE":
+        return {
+            "enforce_min_max_values": True, "enforce_rounding": True, "embedding_dim": 128,
+            "compress_dims": (128, 128), "decompress_dims": (128, 128), "l2scale": 1e-5,
+            "batch_size": 500, "verbose": False, "epochs": 300, "loss_factor": 2, "cuda": True,
+        }
+
+    if generator_name == "GaussianCopula":
+        return {
+            "enforce_min_max_values": True, "enforce_rounding": True, "locales": ["en_US"],
+            "numerical_distributions": None, "default_distribution": None,
+        }

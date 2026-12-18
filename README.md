@@ -149,21 +149,21 @@ docker compose down # ""
 
 | Step | | Description | LLM assistance |
 |------|---------|-------------|-----------|
-| 1 | | Load dataset and configure LLM agent. | |
-| 2 | | Select synthesis preferences. | |
-| 3 | a) | Detect and standardize missing value markers. | |
+| 0 | | Load dataset and configure LLM agent. | |
+| 1 | | Select data synthesis preferences. | |
+| 2 | a) | Detect and standardize missing value markers. | |
 | | b) | Infer Python data types and semantic types. | ✓ |
-| | c) | Select covariates. | |
+| | c) | Select features. | |
 | | d) | Split data into training and test sets. | |
-| | e) | Recommend generator (CTGAN, PATEGAN, BayesianNet, PrivBayes). | ✓ |
-| | f) | Recommend and apply a missing value handling strategy (if necessary). | ✓ |
-| 4 | a) | Save the prepared dataset. | |
+| | e) | Recommend data generator model (e.g., CTGAN, PATEGAN, BayesianNet, PrivBayes). | ✓ |
+| | f) | Recommend/apply a missing value handling strategy (if necessary). | ✓ |
+| 3 | a) | Save the prepared dataset. | |
 | | b) | Generate metadata for generator input. | |
-| 5 | | Generate synthetic data using the selected generator. | |
-| 6 | a) | Calculate fidelity and privacy evaluation metrics. | |
+| 4 | | Generate synthetic data using the selected generator. | |
+| 5 | a) | Calculate fidelity and privacy evaluation metrics. | |
 | | b) | Interpret evaluation results and recommend improvements. | ✓ |
 | | c) | Generate a workflow report. | |
-| 7 | | Optionally revise workflow decisions and repeat generation and evaluation. | ✓ |
+| 6 | | Optionally revise workflow decisions and repeat generation and evaluation. | ✓ |
 
 *Info:* Each check mark (✓) indicates that the LLM agent is invoked to assist during the workflow. The agent is only involved in making suggestions.
 
@@ -183,6 +183,7 @@ docker compose down # ""
   31st USENIX Security Symposium.
   [Publication](https://www.usenix.org/conference/usenixsecurity22/presentation/stadler) |
   [GitHub](https://github.com/spring-epfl/synthetic_data_release)
+- **Synthetic Data Vault:** N. Patki, R. Wedge and K. Veeramachaneni (2016). *The Synthetic Data Vault*, 2016 IEEE International Conference on Data Science and Advanced Analytics (DSAA). [Conference proceedings](https://ieeexplore.ieee.org/document/7796926) | [GitHub](https://github.com/sdv-dev/sdv)
 
 ### Icon attribution
 - <a href="https://www.flaticon.com/free-icons/chart" title="chart icons">Chart icons created by mynamepong - Flaticon</a>
