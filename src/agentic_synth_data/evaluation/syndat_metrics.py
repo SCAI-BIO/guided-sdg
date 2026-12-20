@@ -2,6 +2,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import warnings
 
+from decimal import Decimal, InvalidOperation
 from IPython.display import Image, display
 import numpy as np
 import pandas as pd
@@ -13,6 +14,18 @@ from agentic_synth_data.schemas.syndat import SyndatMetrics, SyndatOutputs, Synd
 from agentic_synth_data.utils import (
     OUTPUT_DIR, calculate_delta, df_formatter_st, display_delta_caption,
 )
+
+
+def normalize_numeric_category(value):
+    """Standardize numerically equivalent categorical values."""
+    if pd.isna(value):
+        return np.nan
+
+    try:
+        return str(Decimal(str(value)).normalize())
+
+    except InvalidOperation:
+        return str(value)
 
 
 # ============================================================================
@@ -590,9 +603,17 @@ def _generate_plots(
         directory.mkdir(parents=True, exist_ok=True)
 
     # Distribution plots
+    # Convert integer columns to floats to allow NaN padding in Syndat.
+    real_dist = real.copy()
+    synth_dist = synth.copy()
+
+    for df in (real_dist, synth_dist):
+        integer_cols = df.select_dtypes(include="integer").columns
+        df[integer_cols] = df[integer_cols].astype("float64")
+
     syndat.visualization.plot_distributions(
-        real=real,
-        synthetic=synth,
+        real=real_dist,
+        synthetic=synth_dist,
         store_destination=str(distribution_dir),
     )
 
@@ -603,6 +624,11 @@ def _generate_plots(
 
     # SHAP discrimination plot
     real_shap, syn_shap = encode_for_shap(real, synth)
+
+    # Replace pd.NA with np.nan and ensure numerical compatibility.
+    real_shap = real_shap.astype(object).where(real_shap.notna(), np.nan).astype("float64")
+    syn_shap = syn_shap.astype(object).where(syn_shap.notna(), np.nan).astype("float64")
+
     shap_path = shap_dir / "shap_discrimination.png"
 
     syndat.visualization.plot_shap_discrimination(
