@@ -133,7 +133,7 @@ with col2:
 
     data_source = st.radio(
         label="**Data source**",
-        options=["Upload CSV", "Titanic demo"],
+        options=["Upload CSV", "Heart disease (demo)"],
         horizontal=True,
     )
 
@@ -151,18 +151,15 @@ with col2:
         )
 
     else:
-        st.write(
-            "Try **GuidedSDG** with a sample Titanic dataset containing numerical and categorical "
-            "features."
-        )
+        st.write("Try **GuidedSDG** with the Cleveland Heart Disease dataset.")
 
-        st.success("Titanic dataset selected.")
+        st.success("Cleveland Heart Disease dataset selected.")
 
     if "tester_selected" not in st.session_state or file is not None:
         st.session_state.tester_selected = False
 
     ready = (
-        (file is not None or data_source == "Titanic demo") and
+        (file is not None or data_source == "Heart disease (demo)") and
         bool(model_id.strip())
     )
 
@@ -174,8 +171,8 @@ with col2:
         start = st.button("Start", disabled=not ready, type="primary",)
 
 if start:
-    if data_source == "Titanic demo":
-        data_path = DEMO_DATA_DIR / "mix_titanic.csv"
+    if data_source == "Heart disease (demo)":
+        data_path = DEMO_DATA_DIR / "heart_disease_cleveland.csv"
 
     else:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
