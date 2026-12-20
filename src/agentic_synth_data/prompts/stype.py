@@ -1,6 +1,8 @@
 from textwrap import dedent
 from typing import Any
 
+from agentic_synth_data.prompts.system import JSON_OUTPUT_INSTRUCTION
+
 
 def stype_prompt(column_profiles:dict[str, dict[str, Any]]) -> str:
     """Create prompt for semantic type inference."""
@@ -27,12 +29,7 @@ def stype_prompt(column_profiles:dict[str, dict[str, Any]]) -> str:
     - The JSON keys must exactly match the provided column names.
     - Every column must appear exactly once.
 
-    Return exactly one valid JSON object.
-    Do not include ```json.
-    Do not write prose outside the JSON.
-    Do not include markdown.
-
-    JSON format:
+    {JSON_OUTPUT_INSTRUCTION}
     {{
         "COLUMN_NAME": "SEMANTIC_TYPE,
     }}

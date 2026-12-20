@@ -2,6 +2,7 @@ from textwrap import dedent
 from typing import Any, get_args
 
 from agentic_synth_data.config import SynthesisRequest
+from agentic_synth_data.prompts.system import JSON_OUTPUT_INSTRUCTION
 from agentic_synth_data.utils import GeneratorName, SemanticTypes, comma_sep
 
 
@@ -93,12 +94,7 @@ def generator_selection_prompt(
     - Avoid repetition, unsupported assumptions, and references to selection rules.
     - Be concise.
 
-    Return exactly ONE valid JSON object.
-    No markdown. No prose outside the JSON.
-    Do not include ```json.
-    Do not include trailing commas or null values.
-
-    JSON format:
+    {JSON_OUTPUT_INSTRUCTION}
     {{
       "generator": "generator_name",
       "pros": "Briefly describe the BENEFITS given the dataset's information.",

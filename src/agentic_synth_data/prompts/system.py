@@ -25,8 +25,11 @@ Follow the instructions, constraints, and output format specified in the
 current workflow step.
 """
 
+JSON_OUTPUT_INSTRUCTION = "Return exactly one valid JSON object matching the provided schema."
+
 
 def json_repair_prompt(error, plan, model_cls):
+    """Message to the agent to repair their JSON response."""
     return dedent(f"""
     The previous response could not be parsed as valid JSON.
 
@@ -36,11 +39,6 @@ def json_repair_prompt(error, plan, model_cls):
     Invalid response:
     {plan}
 
-    Return exactly one valid JSON object matching this schema:
+    {JSON_OUTPUT_INSTRUCTION}
     {model_cls.model_json_schema()}
-
-    Do not include ```json.
-    Do not include trailing commas.
-    No markdown.
-    No explanation outside JSON.
     """)
