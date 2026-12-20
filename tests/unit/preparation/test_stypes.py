@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock
 
 import pandas as pd
+from pandas.api.types import is_integer_dtype, is_float_dtype, is_object_dtype
 import pytest
 from pydantic import ValidationError
 
@@ -101,12 +102,13 @@ def test_prepare_for_syndat(datasets, semantic_types, expected_dtypes):
     assert list(real_result.columns) == list(real.columns)
     assert list(synth_result.columns) == list(real.columns)
 
-    expected_syndat_dtypes = {
-        col: "object" if dtype == "string" else dtype for col, dtype in expected_dtypes.items()
-    }
+    # Check numerical and categorical storage types.
+    for df in (real_result, synth_result):
+        assert is_integer_dtype(df["age"])
+        assert is_float_dtype(df["bmi"])
 
-    assert real_result.dtypes.astype(str).to_dict() == expected_syndat_dtypes
-    assert synth_result.dtypes.astype(str).to_dict() == expected_syndat_dtypes
+        for col in ["sex", "blood_type", "severity", "outcome"]:
+            assert is_object_dtype(df[col])
 
     # Check numerical and categorical conversion.
     assert real_result["age"].tolist() == [20, 30, 40, 50, 60, 70]
@@ -136,6 +138,37 @@ def test_prepare_for_syndat_missing_column(datasets, semantic_types):
 
     with pytest.raises(KeyError):
         prepare_for_syndat(real, synth, semantic_types)
+
+
+def test_prepare_for_syndat_numeric_categories():
+    real = pd.DataFrame({
+        "thal": pd.Series([3, 7, 6, None], dtype="Int64"), "code": ["01", "1", "02", "2"],
+    })
+
+    synth = pd.DataFrame({"thal": ["3.0", "7.0", "7.0", None], "code": ["01", "1", "02", "2"],})
+
+    stypes = {"thal": "Categorical", "code": "Categorical",}
+
+    real_original = real.copy(deep=True)
+    synth_original = synth.copy(deep=True)
+
+    real_result, synth_result = prepare_for_syndat(real, synth, stypes)
+
+    # Equivalent numerical categories have consistent representations.
+    assert real_result["thal"].dropna().tolist() == ["3", "7", "6"]
+    assert synth_result["thal"].dropna().tolist() == ["3", "7", "7"]
+
+    # Missing values are preserved.
+    assert real_result["thal"].isna().sum() == 1
+    assert synth_result["thal"].isna().sum() == 1
+
+    # Textual categories remain unchanged.
+    assert real_result["code"].tolist() == real["code"].tolist()
+    assert synth_result["code"].tolist() == synth["code"].tolist()
+
+    # Original dataframes remain unchanged.
+    pd.testing.assert_frame_equal(real, real_original)
+    pd.testing.assert_frame_equal(synth, synth_original)
 
 
 # ============================================================================

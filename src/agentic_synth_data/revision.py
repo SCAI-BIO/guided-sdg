@@ -13,7 +13,7 @@ from agentic_synth_data.schemas.generator import (
 from agentic_synth_data.schemas.missing_values import MissingRevisionOption, MissingRevisionPlan
 from agentic_synth_data.config import SynthesisRequest
 from agentic_synth_data.prompts.revision import (
-    revision_message, missing_revision_message, parameter_revision_message,
+    revision_prompt, missing_revision_prompt, parameter_revision_prompt,
 )
 from agentic_synth_data.utils import (
     GENERATORS_SUPPORTING_MISSING_VALUES, GeneratorName, format_option, info_helper_message,
@@ -26,6 +26,7 @@ PENDING = "pending"
 CONFIG_MAP = {
    "PATEGAN": PATEGANConfig,
    "PrivBayes": PrivBayesConfig,
+   # TODO: Include SDV generators for param update
 }
 
 
@@ -291,7 +292,7 @@ def generator_update(
     print("\nAgent is coming up with a generator revision options...")
 
     revision_plan = invoke_agent(
-        prompt=revision_message(request=request, report=report, agent_decision=agent_decision),
+        prompt=revision_prompt(request=request, report=report, agent_decision=agent_decision),
         model_cls=GeneratorRevisionPlan,
         agent=agent,
         config=config,
@@ -357,7 +358,7 @@ def generator_update_ui(
         if plan_key not in st.session_state:
             with st.spinner("Agent is coming up with a generator revision options..."):
                 revision_plan = invoke_agent(
-                    prompt=revision_message(
+                    prompt=revision_prompt(
                         request=request, report=report, agent_decision=agent_decision,
                     ),
                     model_cls=GeneratorRevisionPlan,
@@ -447,7 +448,7 @@ def parameter_update(
     print("\nAgent is coming up with a parameter revision...")
 
     param_revision = invoke_agent(
-        prompt=parameter_revision_message(selected_mechanism=selected_mechanism),
+        prompt=parameter_revision_prompt(selected_mechanism=selected_mechanism),
         model_cls=CONFIG_MAP[selected_mechanism],
         agent=agent,
         config=config,
@@ -503,7 +504,7 @@ def parameter_update_ui(
  # TODO add a check for the agent to only suggest once
     with st.spinner("Agent is coming up with a parameter revision..."):
         param_revision = invoke_agent(
-            prompt=parameter_revision_message(selected_mechanism=selected_mechanism),
+            prompt=parameter_revision_prompt(selected_mechanism=selected_mechanism),
             model_cls=CONFIG_MAP[selected_mechanism],
             agent=agent,
             config=config,
@@ -562,7 +563,7 @@ def missing_update(
     print("\nAgent is coming up with missing value handling options...")
 
     revision_plan = invoke_agent(
-        prompt=missing_revision_message(request),
+        prompt=missing_revision_prompt(request),
         model_cls=MissingRevisionPlan,
         agent=agent,
         config=config,
@@ -630,11 +631,12 @@ def missing_update_ui(
 
     with st.container(border=True):
         st.write(f"**Current missing value handling:** {request.missing_values.mode}")
+        # TODO: add check for when current missing handing mode is none (make cancel non selectable)
 
         if plan_key not in st.session_state:
             with st.spinner("Agent is coming up with missing value handling options..."):
                 revision_plan = invoke_agent(
-                    prompt=missing_revision_message(request),
+                    prompt=missing_revision_prompt(request),
                     model_cls=MissingRevisionPlan,
                     agent=agent,
                     config=config,

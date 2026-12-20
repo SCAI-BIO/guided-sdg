@@ -1,12 +1,13 @@
 from textwrap import dedent
 
+from agentic_synth_data.prompts.system import JSON_OUTPUT_INSTRUCTION
 from agentic_synth_data.report import Report
 from agentic_synth_data.schemas.agent_evaluation import AgentEval
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest
 from agentic_synth_data.utils import GENERATORS_SUPPORTING_MISSING_VALUES, GeneratorName
 
 
-def revision_message(
+def revision_prompt(
     request: SynthesisRequest, report: Report, agent_decision: AgentEval,
 ) -> str:
     """Remind agent of all steps taken so far the latest attempt in the workflow and other outputs
@@ -103,7 +104,7 @@ def revision_message(
     - BayesianNet
     - PrivBayes
 
-    Return valid JSON only with this structure:
+    {JSON_OUTPUT_INSTRUCTION}
     {{
     "options": [
         {{
@@ -119,7 +120,7 @@ def revision_message(
     """)
 
 
-def parameter_revision_message(selected_mechanism: GeneratorName) -> str:
+def parameter_revision_prompt(selected_mechanism: GeneratorName) -> str:
     return dedent(f"""
     The following generator has been selected {selected_mechanism}.
 
@@ -139,12 +140,12 @@ def parameter_revision_message(selected_mechanism: GeneratorName) -> str:
     CTGAN: No parameter updates allowed.
     BayesianNet: No parameter updates allowed.
 
-    Return valid JSON only with this structure:
+    {JSON_OUTPUT_INSTRUCTION}
     {{"epochs": 500}}
     """)
 
 
-def missing_revision_message(request: SynthesisRequest) -> str:
+def missing_revision_prompt(request: SynthesisRequest) -> str:
     return dedent(f"""
     The workflow should be revised. A generator was selected that does not allow for missing values.
 
@@ -184,7 +185,7 @@ def missing_revision_message(request: SynthesisRequest) -> str:
     - In "warning" specify the choice(s) that are not possible, or do not make sense for the dataset.
     - In "reason" briefly specify what would be a better fit and why.
 
-    Return valid JSON only with this structure:
+    {JSON_OUTPUT_INSTRUCTION}
     {{
     "options": [
         {{

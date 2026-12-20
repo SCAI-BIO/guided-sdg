@@ -5,6 +5,12 @@ import pandas as pd
 import pytest
 import streamlit as st
 
+from agentic_synth_data.schemas.synthesis_request import (
+    GeneratorConfig, ImputationConfig, MissingValueConfig, PrivacyConfig, SampleSizeConfig,
+    SynthesisRequest,
+)
+from agentic_synth_data.workflow import DataGen
+
 
 # ============================================================================
 # Dataset fixtures
@@ -13,7 +19,6 @@ import streamlit as st
 @pytest.fixture
 def datasets() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Provide representative original and synthetic datasets."""
-
     real = pd.DataFrame({
         "age": [20, 30, 40, 50, 60, 70],
         "bmi": [21.5, 25.2, 28.1, 26.4, 30.2, 27.3],
@@ -35,10 +40,30 @@ def datasets() -> tuple[pd.DataFrame, pd.DataFrame]:
     return real, synth
 
 
+# ============================================================================
+# Synthesis request fixtures
+# ============================================================================
+
+@pytest.fixture
+def synthesis_request() -> SynthesisRequest:
+    """Provide a configured synthesis request for workflow tests."""
+    return SynthesisRequest(
+        sample_size=SampleSizeConfig(mode="same_as_original",),
+        privacy=PrivacyConfig(mode="standard",),
+        generator=GeneratorConfig(name="PrivBayes", parameters={},),
+        missing_values=MissingValueConfig(
+            mode="impute", impute=ImputationConfig(
+                method="SimpleImputer",
+                categorical_strategy="most_frequent",
+                numerical_strategy="mean",
+            ),
+        ),
+    )
+
+
 @pytest.fixture
 def semantic_types() -> dict[str, str]:
     """Provide semantic types for the shared datasets."""
-
     return {
         "age": "Integer",
         "bmi": "Float",
@@ -61,6 +86,19 @@ def expected_dtypes():
     }
 
 
+@pytest.fixture
+def syndat_dtypes() -> dict[str, str]:
+    """Provide expected storage types for Syndat evaluation."""
+    return {
+        "age": "Int64",
+        "bmi": "float64",
+        "sex": "object",
+        "blood_type": "object",
+        "severity": "object",
+        "outcome": "object",
+    }
+
+
 # ============================================================================
 # Agent fixtures
 # ============================================================================
@@ -74,7 +112,6 @@ def mock_agent() -> MagicMock:
 @pytest.fixture
 def mock_invoke_agent(monkeypatch):
     """Mock the agent invocation helper in a specified module."""
-
     def setup(module, response):
         mock = MagicMock(return_value=response)
         monkeypatch.setattr(module, "invoke_agent", mock)
@@ -84,12 +121,62 @@ def mock_invoke_agent(monkeypatch):
 
 
 # ============================================================================
+# Workflow fixtures
+# ============================================================================
+
+@pytest.fixture
+def workflow(tmp_path, monkeypatch, datasets, mock_agent) -> DataGen:
+    """Provide an initialized workflow without external dependencies."""
+    monkeypatch.setattr(
+        "agentic_synth_data.workflow.detect_container_runtime",
+        lambda: "docker",
+    )
+
+    monkeypatch.setattr(
+        "agentic_synth_data.workflow.create_model", MagicMock(),
+    )
+
+    monkeypatch.setattr(
+        "agentic_synth_data.workflow.create_agent", MagicMock(return_value=mock_agent),
+    )
+
+    monkeypatch.setattr(
+        "agentic_synth_data.workflow.DATA_DIR", tmp_path,
+    )
+
+    monkeypatch.setattr(
+        "agentic_synth_data.workflow.OUTPUT_DIR", tmp_path,
+    )
+
+    real, _ = datasets
+    data_path = tmp_path / "test_data.csv"
+    real.to_csv(data_path, index=False)
+
+    return DataGen(data_path=str(data_path))
+
+
+@pytest.fixture
+def prepared_workflow(workflow, semantic_types, expected_dtypes) -> DataGen:
+    """Provide a workflow with initialized preprocessing state."""
+    workflow.load_dataframe()
+
+    workflow.report.prep.populate_dtypes(
+        dtypes=expected_dtypes.copy(), stypes=semantic_types.copy(),
+    )
+
+    workflow._select_features_and_split(
+        df=workflow.source, selected_cols=workflow.source.columns.tolist(),
+    )
+
+    return workflow
+
+
+# ============================================================================
 # Streamlit fixtures
 # ============================================================================
 
 class MockSessionState(dict):
     """Simulate Streamlit session state."""
-
     def __getattr__(self, name):
         try:
             return self[name]
@@ -103,7 +190,6 @@ class MockSessionState(dict):
 @pytest.fixture
 def mock_session_state(monkeypatch) -> MockSessionState:
     """Provide isolated Streamlit session state."""
-
     state = MockSessionState()
     monkeypatch.setattr(st, "session_state", state)
 
@@ -113,14 +199,7 @@ def mock_session_state(monkeypatch) -> MockSessionState:
 @pytest.fixture
 def mock_ui(monkeypatch, mock_session_state) -> MockSessionState:
     """Mock common Streamlit presentation functions."""
-
-    for name in [
-        "write",
-        "info",
-        "warning",
-        "success",
-        "subheader",
-    ]:
+    for name in ["write", "info", "warning", "success", "subheader"]:
         monkeypatch.setattr(st, name, MagicMock())
 
     monkeypatch.setattr(

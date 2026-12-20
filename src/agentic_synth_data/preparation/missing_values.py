@@ -12,7 +12,7 @@ from agentic_synth_data.utils import (
     CategoricalChoiceAuto, NumericalChoiceAuto, format_option, format_response, info_helper_message,
     invoke_agent, display_synthesis_request, SemanticTypes,
 )
-from agentic_synth_data.prompts.missing_value import missing_value_prompt, missing_feedback
+from agentic_synth_data.prompts.missing_value import missing_value_prompt, missing_feedback_prompt
 from agentic_synth_data.schemas.missing_values import MissingHandling
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest, ImputationConfig
 
@@ -257,19 +257,18 @@ def handle_missing_values(
         null_row_train = train.isna().any(axis=1).sum()
 
         print(
-            f"\nWarning:\n"
-            f"- Train set: {null_row_train} out of {train.shape[0]} rows "
-            f"({null_row_train/train.shape[0]*100}%) will be removed from the dataset.\n"
+            f"\nWarning: {null_row_train} out of {train.shape[0]} rows "
+            f"({null_row_train / train.shape[0] * 100:.2f}%) will be removed from the training "
+            "dataset."
         )
-
 
         confirm = pyip.inputYesNo("\nConfirm whether this should be done (yes/no/y/n):\n")
         if confirm == "yes":
             prep_train = train.dropna()
 
             print(
-                "\n🠊 All samples with missing values have been removed."
-                f"  - The train set has {prep_train.isna().sum().sum()} remaining missing values."
+                "\n🠊 All samples with missing values have been removed from the training set "
+                f"({prep_train.isna().sum().sum()} remaining missing values)."
             )
 
 
@@ -386,7 +385,7 @@ def handle_missing_values(
                 current_prompt = prompt
 
             else:
-                current_prompt = missing_feedback(prompt, feedback)
+                current_prompt = missing_feedback_prompt(prompt, feedback)
                 print("Waiting for agent response...")
 
             missing_plan = invoke_agent(
@@ -632,7 +631,7 @@ def handle_missing_values_ui(
                 )
 
                 if st.button("Submit feedback", key="missing_handling_feedback_submit",):
-                    current_prompt = missing_feedback(prompt, feedback)
+                    current_prompt = missing_feedback_prompt(prompt, feedback)
 
                     with st.spinner("Agent is updating suggestion..."):
                         missing_plan = invoke_agent(
@@ -669,9 +668,9 @@ def handle_missing_values_ui(
         null_row_train = train.isna().any(axis=1).sum()
 
         st.warning(
-            f"**Warning:**\n"
-            f"- **Train set:** {null_row_train} out of {train.shape[0]} rows "
-            f"({null_row_train/train.shape[0]*100}%) will be removed from the dataset."
+            f"**Warning:** {null_row_train} out of {train.shape[0]} rows "
+            f"({null_row_train / train.shape[0] * 100:.2f}%) will be removed from the training "
+            "dataset."
         )
 
         confirm = st.selectbox(
@@ -687,8 +686,8 @@ def handle_missing_values_ui(
             prep_train = train.dropna()
 
             st.info(
-                "\n⇨ All samples with missing values have been removed."
-                f"  - The train set has {prep_train.isna().sum().sum()} remaining missing values."
+                "⇨ All samples with missing values have been removed from the training set "
+                f"({prep_train.isna().sum().sum()} remaining missing values)."
             )
 
             return prep_train, request

@@ -306,3 +306,41 @@ def test_calculate_metrics_wrapper(
         )
 
     assert result is expected
+
+# ============================================================================
+# _generate_plots
+# ============================================================================
+
+
+def test_generate_plots_dtype_compatibility(monkeypatch, tmp_path):
+    real = pd.DataFrame({"age": pd.Series([25, 30, None], dtype="Int64"),})
+
+    synth = pd.DataFrame({"age": pd.Series([26, 31, 35, 40], dtype="Int64"),})
+
+    def mock_distributions(real, synthetic, **kwargs):
+        # Integer columns must support NaN padding.
+        assert real["age"].dtype == np.dtype("float64")
+        assert synthetic["age"].dtype == np.dtype("float64")
+
+        np.pad(
+            real["age"].to_numpy(), (0, len(synthetic) - len(real)), constant_values=np.nan,
+        )
+
+    def mock_shap(real, synthetic, **kwargs):
+        # Encoded dataframes must support numerical conversion.
+        real.to_numpy().astype(float)
+        synthetic.to_numpy().astype(float)
+
+    monkeypatch.setattr(
+        syndat_metrics.syndat.visualization, "plot_distributions", mock_distributions,
+    )
+
+    monkeypatch.setattr(
+        syndat_metrics.syndat.visualization, "plot_shap_discrimination", mock_shap,
+    )
+
+    monkeypatch.setattr(
+        syndat_metrics, "_generate_correlation_plots", lambda **kwargs: [],
+    )
+
+    syndat_metrics._generate_plots(real=real, synth=synth, output_dir=tmp_path,)

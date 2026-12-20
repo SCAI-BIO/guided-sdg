@@ -1,16 +1,16 @@
 from textwrap import dedent
 from typing import Any
 
+from agentic_synth_data.prompts.system import JSON_OUTPUT_INSTRUCTION
 
-def semantic_type_message(column_profiles:dict[str, dict[str, Any]]) -> str:
+
+def stype_prompt(column_profiles:dict[str, dict[str, Any]]) -> str:
+    """Create prompt for semantic type inference."""
     return dedent(f"""
-    Current step: Infer semantic types for each column in the dataframe.
+    Current step: Infer the semantic type of each dataframe column based on its profile.
 
-    Infer the semantic types of each column in the dataframe based on their profiles.
-    Each column's profile contains the Python data type of the column (str), the value 
-    counts of unique non null values, and the number of unique non null values.
-
-    Note: A float64 column contains at least one value with a decimal component, meaning a non zero decimal exists.
+    Each column profile contains its Python data type, a sample of unique non-null values, and its 
+    cardinality.
 
     Allowed semantic types:
     - Float
@@ -22,17 +22,14 @@ def semantic_type_message(column_profiles:dict[str, dict[str, Any]]) -> str:
     Column profiles:
     {column_profiles}
 
+    Rules:
+    - If Python data type is float64, it contains at least one value with a non-zero decimal.
+    - Numerical codes may represent categorical, ordinal, or Boolean values.
+    - Assign Ordinal only when a meaningful ordering can reasonably be inferred.
+    - The JSON keys must exactly match the provided column names.
+    - Every column must appear exactly once.
 
-    The JSON keys must exactly match the provided column names.
-    Every column must appear exactly once.
-
-    Return exactly one valid JSON object.
-    Do not include ```json.
-    Do not write prose outside the JSON.
-    Do not include markdown.
-
-    JSON format:
-
+    {JSON_OUTPUT_INSTRUCTION}
     {{
         "COLUMN_NAME": "SEMANTIC_TYPE,
     }}

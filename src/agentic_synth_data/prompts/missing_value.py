@@ -2,6 +2,7 @@ from textwrap import dedent
 from typing import Any
 from collections.abc import Hashable
 
+from agentic_synth_data.prompts.system import JSON_OUTPUT_INSTRUCTION
 from agentic_synth_data.utils import SemanticTypes
 
 
@@ -12,31 +13,21 @@ def missing_value_prompt(
     request: dict[str, Any],
     stypes: SemanticTypes,
 ) -> str:
+    """Create prompt for missing value handling recommendations."""
     return dedent(f"""
-    Current workflow step: missing value handling only.
+    Current workflow step: Recommend an appropriate missing value handling strategy given the 
+    training set's characteristics.
 
-    Return exactly one valid JSON object.
-    Do not write prose outside the JSON.
+    Missing value proportions per column: {proportion_missing_train}
 
-    You must use this exact flat schema.
-    Do not use nested "impute" objects.
-    Do not return mode "auto".
-    Do not return method "default".
-    Do not return strategy "mode".
-    Do not include ```json.
+    Rows with at least one missing value: {rows_with_missing_train}
 
-    Missing value proportions per column for:
-    - Training set: {proportion_missing_train}
-
-    Rows with at least one missing value for:
-    - Training set: {rows_with_missing_train}
-
-    Total rows for:
-    - Training set: {total_rows_train}
+    Total rows for: {total_rows_train}
 
     Current synthesis request:
     {request}
-    - The synthesis request states the desired number of samples to be generated if fixed is selected (i.e., request['sample_size']['fixed']['value']).
+    - The synthesis request states the desired number of samples to be generated if fixed is 
+    selected (i.e., request['sample_size']['fixed']['value']).
 
     Semantic types:
     {stypes}
@@ -45,35 +36,40 @@ def missing_value_prompt(
     - remove
     - impute
 
-    Allowed imputation_method values:
+    Allowed imputation methods:
     - SimpleImputer
 
-    Allowed categorical_strategy values:
+    Allowed categorical strategies:
     - most_frequent
     - constant
 
-    Allowed numerical_strategy values:
+    Allowed numerical strategies:
     - mean
     - median
-    - most_frequent
+    - most_frequent 
 
     Rules:
-    - If any setting has "auto", this indicates that you must determine the optimal settings to use.
-    - IMPORTANT: If mode is "impute", BOTH categorical AND numerical strategies CANNOT be empty.
-        - If mode is not "impute", categorical and numerical strategy must be empty.
-    - If the mode value has a key of the same name (impute), all entries within that key must be filled.
-    - If there are no missing values, recommend mode "remove" and explain that no rows will be removed.
-    - If few rows have missing values, recommend "remove".
-    - If missing values are spread across many rows, recommend "impute".
-    - Do not suggest invalid options.
-    - If a change is suggested that does not make sense for the dataset's features: 
-        - In "warning" specify the choice(s) that are not possible, or do not make sense for the dataset.
-        - In "rationale" briefly specify what would be a better fit and why.
+    - If a setting is "auto", recommend an appropriate option based on the available information.
+    - Consider missing value proportions, affected row counts, dataset size, semantic types, and 
+    user preferences.
+    - Prefer removal when few rows are affected and sufficient training data would remain.
+    - Prefer imputation when removal would result in substantial data loss.
+    - Consider the potential distortion of feature distributions and relationships introduced by 
+    removal or imputation.
+    - Do not assume feature distributions or missingness mechanisms without supporting information.
+    - If a user-selected option is inappropriate, identify the concern in "warning" and explain a 
+    more suitable alternative in "rationale".
 
-    JSON format:
+     Output rules:
+    - Only use the allowed modes, methods, and strategies.
+    - If mode is "impute", imputation_method and both categorical and numerical strategies must be 
+    specified.
+    - If mode is "remove", imputation_method and both strategies must be null.
+
+    {JSON_OUTPUT_INSTRUCTION}
     {{
-        "mode": "remove",
-        "imputation_method": null,
+        "mode": "impute",
+        "imputation_method": "SimpleImputer",
         "categorical_strategy": "most_frequent",
         "numerical_strategy": "mean",
         "warning": [],
@@ -82,7 +78,8 @@ def missing_value_prompt(
     """)
 
 
-def missing_feedback(prompt: str, feedback: str) -> str:
+def missing_feedback_prompt(prompt: str, feedback: str) -> str:
+    """Create prompt for revising a missing value handling recommendation."""
     return dedent(f"""
     {prompt}
 
@@ -90,8 +87,13 @@ def missing_feedback(prompt: str, feedback: str) -> str:
     {feedback}
 
     Instructions:
-    - If the user asks a question, answer it and explain the reasoning behind a choice.
+    - Revise the missing value handling plan based on the user's feedback.
+    - Assess whether the requested changes are appropriate for the dataset.
+    - If the requested changes are inappropriate or unsupported, explain the concerns in "warning" 
+    and recommend a suitable alternative.
+    - If the user asks a question, address it in "rationale".
+    - Justify any changes to the previous recommendation.
+    - Retain the original constraints and JSON schema.
 
-    Revise the missing-value handling plan according to this feedback.
-    Return exactly one valid JSON object.
+    {JSON_OUTPUT_INSTRUCTION}
     """)
