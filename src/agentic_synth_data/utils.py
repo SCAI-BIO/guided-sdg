@@ -472,7 +472,7 @@ def display_delta_caption(previous_value: float | None) -> None:
 # ============================================================================
 
 def parse_json(
-    plan: str,
+    response: str,
     model_cls: type[T],
     agent: CompiledStateGraph,
     config: RunnableConfig,
@@ -482,7 +482,7 @@ def parse_json(
     """Validate agent JSON response and attempt to repair failed outputs (3 maximum attempts).
 
     Args:
-        plan (str): The agent output.
+        response (str): The agent output.
         model_cls (type[T]): Pydantic model class used to validate JSON response.
         agent (CompiledStateGraph): LangGraph agent.
         config (RunnableConfig): Configuration passed to the agent during invocation.
@@ -494,11 +494,13 @@ def parse_json(
         T: Validated instance of the specified Pydantic model.
     """
     max_attempts = 3
-    current_plan = plan
+    current_response = response
 
-    for attempt in range(1, max_attempts + 1):   
+    for attempt in range(1, max_attempts + 1):
+        current_response = normalize_json_response(current_response)
+
         try:
-            result = model_cls.model_validate_json(current_plan)
+            result = model_cls.model_validate_json(current_response)
             return result.root if root else result # root: semantic_type_handling differs
 
         except ValidationError as error:
@@ -515,7 +517,7 @@ def parse_json(
                     st.code(
                         "\n".join(
                             f"{i}: {line}"
-                            for i, line in enumerate(current_plan.splitlines(), 1)
+                            for i, line in enumerate(current_response.splitlines(), 1)
                         ),
                         language="json",
                     )
@@ -523,18 +525,20 @@ def parse_json(
             else:
                 print(f"\n{message}\nError: {type(error).__name__}: {error}")
 
-            repair_prompt = json_repair_prompt(error, current_plan, model_cls)
+            repair_prompt = json_repair_prompt(error, current_response, model_cls)
 
             repair_raw = agent.invoke(
                 {"messages": [{"role": "system", "content": repair_prompt,}]},
                 config=config,
             )
 
-            current_plan = extract_output(repair_raw)
+            current_response = extract_output(repair_raw)
+
+    raise RuntimeError("JSON validation loop exited unexpectedly.")
 
 
 def extract_output(raw_message: dict) -> str:
-    """Extract content from the agent's invocation output
+    """Extract content from the agent's invocation output.
 
     Args:
         raw_message (dict): Raw agent invocation output.
@@ -542,13 +546,35 @@ def extract_output(raw_message: dict) -> str:
     Returns:
         str: Agent message.
     """
-    response = raw_message["messages"][-1].content
+    response = raw_message["messages"][-1].content.strip()
 
-    # TODO: need to consider other models which do not use <think>
-    if "</think>" in response:
-        return response.split("</think>")[1].strip()
+    reasoning_end_tags = ("</think>", "</thinking>", "[/THINK]",)
+
+    for tag in reasoning_end_tags:
+        if tag in response:
+            return response.split(tag, 1)[1].strip()
 
     return response.strip()
+
+
+def normalize_json_response(response: str) -> str:
+    """Remove surrounding Markdown code fences.
+
+    Args:
+        response (str): Extracted agent response.
+
+    Returns:
+        str: Response without surrounding Markdown code fences.
+    """
+    response = response.strip()
+
+    if response.startswith("```json") and response.endswith("```"):
+        return response.split("```json", 1)[1].rsplit("```", 1)[0].strip()
+
+    if response.startswith("```") and response.endswith("```"):
+        return response.split("```", 1)[1].rsplit("```", 1)[0].strip()
+
+    return response
 
 
 @overload
@@ -600,9 +626,11 @@ def invoke_agent(
         config=config,
     )
 
-    plan = extract_output(raw_response)
+    response = extract_output(raw_response)
 
-    return parse_json(plan=plan, model_cls=model_cls, agent=agent, config=config, root=root, ui=ui,)
+    return parse_json(
+        response=response, model_cls=model_cls, agent=agent, config=config, root=root, ui=ui,
+    )
 
 
 # ============================================================================
