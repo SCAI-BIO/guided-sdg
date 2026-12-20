@@ -257,19 +257,18 @@ def handle_missing_values(
         null_row_train = train.isna().any(axis=1).sum()
 
         print(
-            f"\nWarning:\n"
-            f"- Train set: {null_row_train} out of {train.shape[0]} rows "
-            f"({null_row_train/train.shape[0]*100}%) will be removed from the dataset.\n"
+            f"\nWarning: {null_row_train} out of {train.shape[0]} rows "
+            f"({null_row_train / train.shape[0] * 100:.2f}%) will be removed from the training "
+            "dataset."
         )
-
 
         confirm = pyip.inputYesNo("\nConfirm whether this should be done (yes/no/y/n):\n")
         if confirm == "yes":
             prep_train = train.dropna()
 
             print(
-                "\n🠊 All samples with missing values have been removed."
-                f"  - The train set has {prep_train.isna().sum().sum()} remaining missing values."
+                "\n🠊 All samples with missing values have been removed from the training set "
+                f"({prep_train.isna().sum().sum()} remaining missing values)."
             )
 
 
@@ -669,9 +668,9 @@ def handle_missing_values_ui(
         null_row_train = train.isna().any(axis=1).sum()
 
         st.warning(
-            f"**Warning:**\n"
-            f"- **Train set:** {null_row_train} out of {train.shape[0]} rows "
-            f"({null_row_train/train.shape[0]*100}%) will be removed from the dataset."
+            f"**Warning:** {null_row_train} out of {train.shape[0]} rows "
+            f"({null_row_train / train.shape[0] * 100:.2f}%) will be removed from the training "
+            "dataset."
         )
 
         confirm = st.selectbox(
@@ -687,8 +686,8 @@ def handle_missing_values_ui(
             prep_train = train.dropna()
 
             st.info(
-                "\n⇨ All samples with missing values have been removed."
-                f"  - The train set has {prep_train.isna().sum().sum()} remaining missing values."
+                "⇨ All samples with missing values have been removed from the training set "
+                f"({prep_train.isna().sum().sum()} remaining missing values)."
             )
 
             return prep_train, request
