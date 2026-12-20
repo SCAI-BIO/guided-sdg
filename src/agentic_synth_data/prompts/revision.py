@@ -1,5 +1,6 @@
 from textwrap import dedent
 
+from agentic_synth_data.prompts.system import JSON_OUTPUT_INSTRUCTION
 from agentic_synth_data.report import Report
 from agentic_synth_data.schemas.agent_evaluation import AgentEval
 from agentic_synth_data.schemas.synthesis_request import SynthesisRequest
@@ -103,7 +104,7 @@ def revision_prompt(
     - BayesianNet
     - PrivBayes
 
-    Return valid JSON only with this structure:
+    {JSON_OUTPUT_INSTRUCTION}
     {{
     "options": [
         {{
@@ -139,7 +140,7 @@ def parameter_revision_prompt(selected_mechanism: GeneratorName) -> str:
     CTGAN: No parameter updates allowed.
     BayesianNet: No parameter updates allowed.
 
-    Return valid JSON only with this structure:
+    {JSON_OUTPUT_INSTRUCTION}
     {{"epochs": 500}}
     """)
 
@@ -184,7 +185,7 @@ def missing_revision_prompt(request: SynthesisRequest) -> str:
     - In "warning" specify the choice(s) that are not possible, or do not make sense for the dataset.
     - In "reason" briefly specify what would be a better fit and why.
 
-    Return valid JSON only with this structure:
+    {JSON_OUTPUT_INSTRUCTION}
     {{
     "options": [
         {{

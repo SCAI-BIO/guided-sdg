@@ -1,6 +1,7 @@
 from textwrap import dedent
 
 from agentic_synth_data.config import SynthesisRequest
+from agentic_synth_data.prompts.system import JSON_OUTPUT_INSTRUCTION
 from agentic_synth_data.schemas.agent_evaluation import AgentEval
 
 from agentic_synth_data.schemas.privacy import AttackMetrics
@@ -190,7 +191,7 @@ def evaluation_prompt(
     with the synthesis objectives.
     - If "satisfactory", avoid recommending unnecessary revisions.
 
-    JSON format:
+    {JSON_OUTPUT_INSTRUCTION}
     {{
         "status": "satisfactory",
         "problem_columns": [],
@@ -249,7 +250,7 @@ def attack_column_selection_prompt(stypes: SemanticTypes) -> str:
     - Justify the selection and assumed attacker knowledge in the rationale.
     - Return valid JSON only. No markdown. No additional explanation.
 
-    JSON format:
+    {JSON_OUTPUT_INSTRUCTION}
     {{
         "linkability_aux_cols": [["col_a", "col_b"],["col_c", "col_d"]],
         "inference_aux_cols": ["col_e", "col_f", "col_g"],

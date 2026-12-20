@@ -2,6 +2,7 @@ from textwrap import dedent
 from typing import Any
 from collections.abc import Hashable
 
+from agentic_synth_data.prompts.system import JSON_OUTPUT_INSTRUCTION
 from agentic_synth_data.utils import SemanticTypes
 
 
@@ -65,12 +66,7 @@ def missing_value_prompt(
     specified.
     - If mode is "remove", imputation_method and both strategies must be null.
 
-    Return exactly one valid JSON object.
-    Do not write prose outside the JSON.
-    You must use this exact flat schema.
-    Do not include ```json.  
-
-    JSON format:
+    {JSON_OUTPUT_INSTRUCTION}
     {{
         "mode": "impute",
         "imputation_method": "SimpleImputer",
@@ -99,6 +95,5 @@ def missing_feedback_prompt(prompt: str, feedback: str) -> str:
     - Justify any changes to the previous recommendation.
     - Retain the original constraints and JSON schema.
 
-    Return exactly one valid JSON object.
-    No markdown. No prose outside the JSON.
+    {JSON_OUTPUT_INSTRUCTION}
     """)
