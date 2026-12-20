@@ -140,6 +140,37 @@ def test_prepare_for_syndat_missing_column(datasets, semantic_types):
         prepare_for_syndat(real, synth, semantic_types)
 
 
+def test_prepare_for_syndat_numeric_categories():
+    real = pd.DataFrame({
+        "thal": pd.Series([3, 7, 6, None], dtype="Int64"), "code": ["01", "1", "02", "2"],
+    })
+
+    synth = pd.DataFrame({"thal": ["3.0", "7.0", "7.0", None], "code": ["01", "1", "02", "2"],})
+
+    stypes = {"thal": "Categorical", "code": "Categorical",}
+
+    real_original = real.copy(deep=True)
+    synth_original = synth.copy(deep=True)
+
+    real_result, synth_result = prepare_for_syndat(real, synth, stypes)
+
+    # Equivalent numerical categories have consistent representations.
+    assert real_result["thal"].dropna().tolist() == ["3", "7", "6"]
+    assert synth_result["thal"].dropna().tolist() == ["3", "7", "7"]
+
+    # Missing values are preserved.
+    assert real_result["thal"].isna().sum() == 1
+    assert synth_result["thal"].isna().sum() == 1
+
+    # Textual categories remain unchanged.
+    assert real_result["code"].tolist() == real["code"].tolist()
+    assert synth_result["code"].tolist() == synth["code"].tolist()
+
+    # Original dataframes remain unchanged.
+    pd.testing.assert_frame_equal(real, real_original)
+    pd.testing.assert_frame_equal(synth, synth_original)
+
+
 # ============================================================================
 # handle_semantic_types and handle_semantic_types_ui
 # ============================================================================

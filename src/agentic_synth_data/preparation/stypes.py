@@ -2,6 +2,7 @@ from typing import Any, get_args
 
 from langchain_core.runnables import RunnableConfig
 import pandas as pd
+from pandas.api.types import is_numeric_dtype, is_bool_dtype
 import numpy as np
 from pydantic import RootModel
 import pyinputplus as pyip
@@ -9,6 +10,7 @@ from langgraph.graph.state import CompiledStateGraph
 import streamlit as st
 
 from agentic_synth_data.prompts.stype import stype_prompt
+from agentic_synth_data.evaluation.syndat_metrics import normalize_numeric_category
 from agentic_synth_data.utils import (
     SemanticType, SemanticTypes, df_formatter_st, invoke_agent, info_helper_message,
 )
@@ -277,8 +279,8 @@ def handle_semantic_types_ui(
 def prepare_for_syndat(
     real: pd.DataFrame, synth: pd.DataFrame, stypes: SemanticTypes,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Match real and synthetic dataframe columns to previously defined dtypes for compatibility 
-    with Syndat.
+    """Prepare real and synthetic data types for compatibility with Syndat.
+
     Args:
         real (pd.DataFrame): The real dataframe (either with missing values replaced or not).
         synth (pd.DataFrame): The synthetic dataframe.
@@ -299,7 +301,12 @@ def prepare_for_syndat(
         stype = stypes[col]
 
         if stype in ["Categorical", "Ordinal", "Boolean",]:
+            numeric_category = is_numeric_dtype(real[col]) and not is_bool_dtype(real[col])
+
             for df in (real, synth):
+                if numeric_category:
+                    df[col] = df[col].map(normalize_numeric_category)
+
                 df[col] = df[col].astype("string").astype("object")
                 df[col] = df[col].where(df[col].notna(), np.nan)
 
